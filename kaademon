@@ -20,9 +20,9 @@ local mouse = nil
 pcall(function() mouse = lp and lp:GetMouse() end)
 local cam = workspace.CurrentCamera or (workspace:FindFirstChildOfClass("Camera"))
 
-if _G.BedWarsPvPCleanup then pcall(_G.BedWarsPvPCleanup) end
-if _G.BedWarsKACleanup then pcall(_G.BedWarsKACleanup) end
-if _G.CombinedESPSystem then pcall(_G.CombinedESPSystem) end
+if _G.BedWarsPvPCleanup then _G.BedWarsPvPCleanup() end
+if _G.BedWarsKACleanup and _G.BedWarsKACleanup ~= _G.BedWarsPvPCleanup then _G.BedWarsKACleanup() end
+if _G.CombinedESPSystem and _G.CombinedESPSystem ~= _G.BedWarsPvPCleanup then _G.CombinedESPSystem() end
 _G.BW_Teleporting = true
 _G.BW_BootReady = false
 _G.BW_LastRenderStepTick = 0
@@ -3339,7 +3339,7 @@ local function resolveCombatRemotes()
             swordSwingRemote = netManaged:FindFirstChild("PlayerLightSwordSwing")
             tinkerSwingRemote = netManaged:FindFirstChild("TinkerSwordSwing")
         end
-        if not swordHitRemote and ReplicatedStorage then
+        if not swordHitRemote and ReplicatedStorage and (game.PlaceId or 0) ~= 6872265039 then
             for _, d in ipairs(ReplicatedStorage:GetDescendants()) do
                 local dn = d.Name
                 if dn == "SwordHit" and not swordHitRemote then
@@ -3355,8 +3355,6 @@ local function resolveCombatRemotes()
     resolveAbilityRemote()
     return swordHitRemote
 end
-
-resolveCombatRemotes()
 
 local collectedBeeMap = {}
 local beeNetRemoteConn = nil
@@ -4285,7 +4283,6 @@ task.spawn(function()
             end
             task.wait(0.45)
         else
-            local okEspStep, espStepWait = pcall(function()
             if curEspJob ~= lastEspJobId then
                 local hadPrev = (lastEspJobId ~= "")
                 lastEspJobId = curEspJob
@@ -4364,48 +4361,60 @@ task.spawn(function()
         local hives       = {}
         local nearPortal  = false
 
-        local lpName = (lp and isValidName(lp.Name) and lp.Name) or ""
-        local lpTeamName = (lp and lp.Team and isValidName(lp.Team.Name) and lp.Team.Name) or nil
-        local lpChar = lp and lp.Character
-        local lpRoot = lpChar and lpChar:FindFirstChild("HumanoidRootPart")
-        local lpPos  = lpRoot and getPartPos(lpRoot)
+        local lpName, lpTeamName, lpChar, lpRoot, lpPos = "", nil, nil, nil, nil
+        pcall(function()
+            lpName = (lp and isValidName(lp.Name) and lp.Name) or ""
+            lpTeamName = (lp and lp.Team and isValidName(lp.Team.Name) and lp.Team.Name) or nil
+            lpChar = lp and lp.Character
+            lpRoot = lpChar and lpChar:FindFirstChild("HumanoidRootPart")
+        end)
+        lpPos = lpRoot and getPartPos(lpRoot)
 
         local vkDetected = false
         if lp then
-            local pgui = lp:FindFirstChild("PlayerGui")
-            if pgui and pgui:FindFirstChild("VoidKnightSidebar") then
-                vkDetected = true
-            end
-            if not vkDetected and lpChar then
-                local inv = lpChar:FindFirstChild("InventoryFolder")
-                if inv and inv.Value then
-                    for _, it in ipairs(inv.Value:GetChildren()) do
-                        if isValidName(it.Name) and it.Name:lower():find("noctium") then
-                            vkDetected = true
-                            break
+            pcall(function()
+                local pgui = lp:FindFirstChild("PlayerGui")
+                if pgui and pgui:FindFirstChild("VoidKnightSidebar") then
+                    vkDetected = true
+                end
+                if not vkDetected and lpChar then
+                    local inv = lpChar:FindFirstChild("InventoryFolder")
+                    if inv and inv.Value then
+                        for _, it in ipairs(inv.Value:GetChildren()) do
+                            if isValidName(it.Name) and it.Name:lower():find("noctium") then
+                                vkDetected = true
+                                break
+                            end
                         end
                     end
                 end
-            end
+            end)
         end
         isVoidKnightPlayer = vkDetected
 
         local playerAddrs = {}
         local playerNames = {}
         if lpName ~= "" then playerNames[lpName] = true end
-        if lpChar and lpChar.Address then playerAddrs[lpChar.Address] = true end
+        pcall(function()
+            if lpChar and lpChar.Address then playerAddrs[lpChar.Address] = true end
+        end)
 
         local lpTeamAttr = getTeamAttrCached(lp)
         local pSlice = os.clock()
         for _, plr in ipairs(getSafePlayersList()) do
-            local pName = isValidName(plr.Name) and plr.Name or "Player"
+            local pName, pChar, pTeamName = "Player", nil, nil
+            pcall(function()
+                pName = isValidName(plr.Name) and plr.Name or "Player"
+                pChar = plr.Character
+                pTeamName = plr.Team and isValidName(plr.Team.Name) and plr.Team.Name or nil
+            end)
             playerNames[pName] = true
-            local pChar = plr.Character
             if pChar then
-                if pChar.Address then playerAddrs[pChar.Address] = true end
+                pcall(function()
+                    if pChar.Address then playerAddrs[pChar.Address] = true end
+                end)
                 if pName ~= lpName then
                     local pTeamAttr = getTeamAttrCached(plr)
-                    local pTeamName = plr.Team and isValidName(plr.Team.Name) and plr.Team.Name or nil
                     local sameTeam = false
                     if lpTeamAttr ~= nil and pTeamAttr ~= nil then
                         sameTeam = (pTeamAttr == lpTeamAttr)
@@ -4413,10 +4422,14 @@ task.spawn(function()
                         sameTeam = (pTeamName == lpTeamName)
                     end
                     if not sameTeam and not isInvalidTargetModel(pChar) then
-                        local head = pChar:FindFirstChild("Head")
-                        local root = pChar:FindFirstChild("HumanoidRootPart")
-                        local hum  = pChar:FindFirstChild("Humanoid")
-                        if head and root and hum and hum.Health > 0 then
+                        local head, root, hum, humHp = nil, nil, nil, 0
+                        pcall(function()
+                            head = pChar:FindFirstChild("Head")
+                            root = pChar:FindFirstChild("HumanoidRootPart")
+                            hum = pChar:FindFirstChild("Humanoid")
+                            humHp = hum and hum.Health or 0
+                        end)
+                        if head and root and hum and humHp > 0 then
                             local rPos = getPartPos(root)
                             if rPos then
                                 local dist = lpPos and math.floor((lpPos - rPos).Magnitude) or 0
@@ -4459,7 +4472,13 @@ task.spawn(function()
         local anyWorkspaceScan = wantBeds or wantCrates or wantElders or wantBees or wantMetals or wantStars or wantFishPonds or wantNPCs
         local tempCrates = {}
         local tempFishPonds = {}
-        local wsChildren = anyWorkspaceScan and workspace:GetChildren() or {}
+        local wsChildren = {}
+        if anyWorkspaceScan then
+            local okWs, wsList = pcall(function() return workspace:GetChildren() end)
+            if okWs and type(wsList) == "table" then
+                wsChildren = wsList
+            end
+        end
         local seenBeeRoots = {}
         local seenElderRoots = {}
         local seenMetalRoots = {}
@@ -5146,9 +5165,7 @@ task.spawn(function()
             lastBedScanTick = 0
             lastCrateScanTick = 0
         end
-        return anyWorkspaceScan and 0.35 or 0.45
-        end)
-        local waitDur = okEspStep and espStepWait or 0.12
+        local waitDur = anyWorkspaceScan and 0.35 or 0.45
         local waited = 0
         while cfg.Running and waited < waitDur do
             if _G.BW_ForceEspRefresh then break end
@@ -5518,75 +5535,117 @@ local isWallBlocked = (function()
             local cx, cy, cz = centerPos.X, centerPos.Y, centerPos.Z
             local sliceStart = os.clock()
 
-            pcall(function()
-                if not gridIndexed then
-                    local containers = collectMapBlockContainers()
-                    local newTracked = {}
-                    local flushedSince = 0
-                    for cIdx = 1, #containers do
-                        if not cfg.Running or _G.BW_Teleporting or (game.JobId or "") ~= startJob or not game:IsLoaded() then
-                            aborted = true
-                            break
-                        end
-                        local cont = containers[cIdx]
-                        local okCh, children = pcall(function() return cont:GetChildren() end)
-                        if okCh and type(children) == "table" then
-                            task.wait(0.001)
-                            local n = #children
-                            local tailAddr = n > 0 and children[n].Address or nil
-                            newTracked[#newTracked + 1] = { container = cont, lastCount = n, lastTailAddr = tailAddr, isLarge = (n > 6000) }
-                            sliceStart = os.clock()
-                            for i = 1, n do
-                                if not cfg.Running or _G.BW_Teleporting or (game.JobId or "") ~= startJob or not game:IsLoaded() then
+            local function isWallJobActive(jobId)
+                local okJ, jMatch = pcall(function()
+                    return game:IsLoaded() and (game.JobId or "") == jobId
+                end)
+                return cfg.Running and (not _G.BW_Teleporting) and okJ and jMatch
+            end
+
+            if not gridIndexed then
+                local okC, containers = pcall(collectMapBlockContainers)
+                containers = (okC and type(containers) == "table") and containers or {}
+                local newTracked = {}
+                local flushedSince = 0
+                for cIdx = 1, #containers do
+                    if not isWallJobActive(startJob) then
+                        aborted = true
+                        break
+                    end
+                    local cont = containers[cIdx]
+                    local okCh, children = pcall(function() return cont:GetChildren() end)
+                    if okCh and type(children) == "table" then
+                        task.wait(0.001)
+                        local n = #children
+                        local tailAddr = nil
+                        pcall(function() tailAddr = n > 0 and children[n].Address or nil end)
+                        newTracked[#newTracked + 1] = { container = cont, lastCount = n, lastTailAddr = tailAddr, isLarge = (n > 6000) }
+                        sliceStart = os.clock()
+                        for i = 1, n do
+                            if not isWallJobActive(startJob) then
+                                aborted = true
+                                break
+                            end
+                            local ch = children[i]
+                            local addr = nil
+                            pcall(function() addr = ch and ch.Address or nil end)
+                            local rec = addr and blkPosCache[addr]
+                            if rec == nil then
+                                local okPos, pos = pcall(function() return ch.Position end)
+                                if okPos and pos and not (math.abs(pos.X) < 0.05 and math.abs(pos.Y) < 0.05 and math.abs(pos.Z) < 0.05) then
+                                    if blkPosCount > 65000 then
+                                        blkPosCache = {}
+                                        posGrid = {}
+                                        blkPosCount = 0
+                                    end
+                                    rec = {
+                                        part = ch,
+                                        cx = pos.X,
+                                        cy = pos.Y,
+                                        cz = pos.Z,
+                                        col = nil
+                                    }
+                                    if addr then
+                                        blkPosCache[addr] = rec
+                                        blkPosCount = blkPosCount + 1
+                                    end
+                                    insertPosGrid(rec)
+                                    evalGridRecord(rec, cx, cy, cz, scanBox, radiusLimit, list)
+                                end
+                            else
+                                evalGridRecord(rec, cx, cy, cz, scanBox, radiusLimit, list)
+                            end
+                            flushedSince = flushedSince + 1
+                            if flushedSince >= 250 then
+                                flushedSince = 0
+                                local okSame, sameJ = pcall(function() return (game.JobId or "") == startJob end)
+                                if not cfg.Running or not okSame or not sameJ then
                                     aborted = true
                                     break
                                 end
-                                local ch = children[i]
-                                local addr = ch.Address
-                                local rec = addr and blkPosCache[addr]
-                                if rec == nil then
-                                    local okPos, pos = pcall(function() return ch.Position end)
-                                    if okPos and pos and not (math.abs(pos.X) < 0.05 and math.abs(pos.Y) < 0.05 and math.abs(pos.Z) < 0.05) then
-                                        if blkPosCount > 65000 then
-                                            blkPosCache = {}
-                                            posGrid = {}
-                                            blkPosCount = 0
-                                        end
-                                        rec = {
-                                            part = ch,
-                                            cx = pos.X,
-                                            cy = pos.Y,
-                                            cz = pos.Z,
-                                            col = nil
-                                        }
-                                        if addr then
-                                            blkPosCache[addr] = rec
-                                            blkPosCount = blkPosCount + 1
-                                        end
-                                        insertPosGrid(rec)
-                                        evalGridRecord(rec, cx, cy, cz, scanBox, radiusLimit, list)
-                                    end
-                                else
-                                    evalGridRecord(rec, cx, cy, cz, scanBox, radiusLimit, list)
+                                if #list > #cachedMapCols then
+                                    local copyList = {}
+                                    for k = 1, #list do copyList[k] = list[k] end
+                                    cachedMapCols = copyList
+                                    cacheDirty = true
                                 end
-                                flushedSince = flushedSince + 1
-                                if flushedSince >= 250 then
-                                    flushedSince = 0
-                                    if not cfg.Running or (game.JobId or "") ~= startJob then
-                                        aborted = true
-                                        break
-                                    end
-                                    if #list > #cachedMapCols then
-                                        local copyList = {}
-                                        for k = 1, #list do copyList[k] = list[k] end
-                                        cachedMapCols = copyList
-                                        cacheDirty = true
-                                    end
+                            end
+                            if (os.clock() - sliceStart) >= 0.0012 then
+                                task.wait(0.001)
+                                sliceStart = os.clock()
+                                if not isWallJobActive(startJob) then
+                                    aborted = true
+                                    break
                                 end
-                                if (os.clock() - sliceStart) >= 0.0012 then
+                            end
+                        end
+                    end
+                    if aborted then break end
+                end
+                if not aborted then
+                    trackedContainers = newTracked
+                    if #newTracked > 0 then
+                        gridIndexed = true
+                    end
+                end
+            else
+                local gcx = math.floor(cx / CELL_SIZE)
+                local gcz = math.floor(cz / CELL_SIZE)
+                for ix = gcx - 2, gcx + 2 do
+                    for iz = gcz - 2, gcz + 2 do
+                        local bucket = posGrid[ix * GRID_MUL + iz]
+                        if bucket then
+                            for bi = 1, #bucket do
+                                local okSame, sameJ = pcall(function() return (game.JobId or "") == startJob end)
+                                if not cfg.Running or not okSame or not sameJ then
+                                    aborted = true
+                                    break
+                                end
+                                evalGridRecord(bucket[bi], cx, cy, cz, scanBox, radiusLimit, list)
+                                if (os.clock() - sliceStart) >= 0.0018 then
                                     task.wait(0.001)
                                     sliceStart = os.clock()
-                                    if not cfg.Running or _G.BW_Teleporting or (game.JobId or "") ~= startJob or not game:IsLoaded() then
+                                    if not isWallJobActive(startJob) then
                                         aborted = true
                                         break
                                     end
@@ -5595,45 +5654,14 @@ local isWallBlocked = (function()
                         end
                         if aborted then break end
                     end
-                    if not aborted then
-                        trackedContainers = newTracked
-                        if #newTracked > 0 then
-                            gridIndexed = true
-                        end
-                    end
-                else
-                    local gcx = math.floor(cx / CELL_SIZE)
-                    local gcz = math.floor(cz / CELL_SIZE)
-                    for ix = gcx - 2, gcx + 2 do
-                        for iz = gcz - 2, gcz + 2 do
-                            local bucket = posGrid[ix * GRID_MUL + iz]
-                            if bucket then
-                                for bi = 1, #bucket do
-                                    if not cfg.Running or (game.JobId or "") ~= startJob then
-                                        aborted = true
-                                        break
-                                    end
-                                    evalGridRecord(bucket[bi], cx, cy, cz, scanBox, radiusLimit, list)
-                                    if (os.clock() - sliceStart) >= 0.0018 then
-                                        task.wait(0.001)
-                                        sliceStart = os.clock()
-                                        if not cfg.Running or (game.JobId or "") ~= startJob or not game:IsLoaded() then
-                                            aborted = true
-                                            break
-                                        end
-                                    end
-                                end
-                            end
-                            if aborted then break end
-                        end
-                        if aborted then break end
-                    end
+                    if aborted then break end
                 end
-                if not aborted and cfg.Running and (game.JobId or "") == startJob then
-                    cachedMapCols = list
-                    cacheDirty = true
-                end
-            end)
+            end
+            local okFin, sameFin = pcall(function() return (game.JobId or "") == startJob end)
+            if not aborted and cfg.Running and okFin and sameFin then
+                cachedMapCols = list
+                cacheDirty = true
+            end
 
             mapScanBusy = false
         end)
@@ -5655,40 +5683,50 @@ local isWallBlocked = (function()
             local scanBox = radiusLimit + 60
             local cx, cy, cz = centerPos.X, centerPos.Y, centerPos.Z
 
-            pcall(function()
-                if not cfg.Running or _G.BW_Teleporting or (game.JobId or "") ~= startJob or not game:IsLoaded() then
+            local function isWsJobActive(jobId)
+                local okJ, jMatch = pcall(function()
+                    return game:IsLoaded() and (game.JobId or "") == jobId
+                end)
+                return cfg.Running and (not _G.BW_Teleporting) and okJ and jMatch
+            end
+
+            repeat
+                if not isWsJobActive(startJob) then
                     aborted = true
-                    return
+                    break
                 end
                 local nowT = tick()
                 if (nowT - lastFullWsTick) >= 0.45 or #cachedWsCols == 0 then
                     lastFullWsTick = nowT
                     local wsList = {}
-                    local wsChildren = workspace:GetChildren()
+                    local okWs, wsChildren = pcall(function() return workspace:GetChildren() end)
+                    wsChildren = (okWs and type(wsChildren) == "table") and wsChildren or {}
                     local sliceStart = os.clock()
                     for i = 1, #wsChildren do
-                        if not cfg.Running or (game.JobId or "") ~= startJob then
+                        local okSame, sameJ = pcall(function() return (game.JobId or "") == startJob end)
+                        if not cfg.Running or not okSame or not sameJ then
                             aborted = true
                             break
                         end
                         local ch = wsChildren[i]
-                        local cn = ch.Name
-                        if not STATIC_SKIP_NAMES[cn] and cn ~= "bed" and cn ~= "HitEffect" and cn ~= "DamageIndicatorPart" and cn ~= "PvPArenaBlocks" and cn ~= "PvPArenaBarriers" and cn ~= "Clouds" then
-                            local col = tryMakeCollider(ch, cx, cy, cz, scanBox, radiusLimit)
-                            if col then
+                        local cn = nil
+                        pcall(function() cn = ch and ch.Name or nil end)
+                        if cn and not STATIC_SKIP_NAMES[cn] and cn ~= "bed" and cn ~= "HitEffect" and cn ~= "DamageIndicatorPart" and cn ~= "PvPArenaBlocks" and cn ~= "PvPArenaBarriers" and cn ~= "Clouds" then
+                            local okC, col = pcall(tryMakeCollider, ch, cx, cy, cz, scanBox, radiusLimit)
+                            if okC and col then
                                 wsList[#wsList + 1] = col
                             end
                         end
                         if (os.clock() - sliceStart) >= 0.0015 then
                             task.wait(0.001)
                             sliceStart = os.clock()
-                            if not cfg.Running or (game.JobId or "") ~= startJob or not game:IsLoaded() then
+                            if not isWsJobActive(startJob) then
                                 aborted = true
                                 break
                             end
                         end
                     end
-                    if aborted then return end
+                    if aborted then break end
                     cachedWsCols = wsList
                     cacheDirty = true
                 end
@@ -5699,48 +5737,54 @@ local isWallBlocked = (function()
                     local didPrune = false
                     if allowLarge then
                         lastLargeTailTick = nowT
-                        local curContainers = collectMapBlockContainers()
-                        if #curContainers ~= #trackedContainers then
+                        local okCur, curContainers = pcall(collectMapBlockContainers)
+                        if okCur and type(curContainers) == "table" and #curContainers ~= #trackedContainers then
                             gridIndexed = false
                             lastMapTick = 0
                             cacheDirty = true
-                            return
+                            break
                         end
                     end
                     for tIdx = 1, #trackedContainers do
-                        if not cfg.Running or (game.JobId or "") ~= startJob then
+                        local okSame, sameJ = pcall(function() return (game.JobId or "") == startJob end)
+                        if not cfg.Running or not okSame or not sameJ then
                             aborted = true
                             break
                         end
                         local tc = trackedContainers[tIdx]
-                        if tc.container and tc.container.Parent ~= nil and (not tc.isLarge or allowLarge) then
+                        local tcAlive = false
+                        pcall(function() tcAlive = (tc.container ~= nil and tc.container.Parent ~= nil) end)
+                        if tcAlive and (not tc.isLarge or allowLarge) then
                             local okB, bCh = pcall(function() return tc.container:GetChildren() end)
                             if okB and type(bCh) == "table" then
                                 local curCount = #bCh
-                                local curTailAddr = curCount > 0 and bCh[curCount].Address or nil
+                                local curTailAddr = nil
+                                pcall(function() curTailAddr = curCount > 0 and bCh[curCount].Address or nil end)
                                 local hasAdded = (curCount > tc.lastCount) or (curTailAddr ~= nil and curTailAddr ~= tc.lastTailAddr)
                                 if curCount < tc.lastCount and not didPrune then
                                     didPrune = true
-                                    pruneDeadCols(cachedMapCols)
-                                    pruneDeadCols(cachedTailCols)
+                                    pcall(pruneDeadCols, cachedMapCols)
+                                    pcall(pruneDeadCols, cachedTailCols)
                                     cacheDirty = true
                                 end
                                 if hasAdded and curCount > 0 then
                                     if not didPrune and curTailAddr ~= tc.lastTailAddr then
                                         didPrune = true
-                                        pruneDeadCols(cachedMapCols)
-                                        pruneDeadCols(cachedTailCols)
+                                        pcall(pruneDeadCols, cachedMapCols)
+                                        pcall(pruneDeadCols, cachedTailCols)
                                     end
                                     local tSlice = os.clock()
                                     local newBuilt = 0
                                     local scannedTail = 0
                                     for i = curCount, 1, -1 do
-                                        if not cfg.Running or (game.JobId or "") ~= startJob then
+                                        local okSame2, sameJ2 = pcall(function() return (game.JobId or "") == startJob end)
+                                        if not cfg.Running or not okSame2 or not sameJ2 then
                                             aborted = true
                                             break
                                         end
                                         local blk = bCh[i]
-                                        local addr = blk.Address
+                                        local addr = nil
+                                        pcall(function() addr = blk and blk.Address or nil end)
                                         if addr and blkPosCache[addr] ~= nil then
                                             break
                                         end
@@ -5760,8 +5804,8 @@ local isWallBlocked = (function()
                                                 blkPosCount = blkPosCount + 1
                                             end
                                             insertPosGrid(rec)
-                                            local built = buildColliderFromPart(blk, pos, scanBox, radiusLimit, cx, cy, cz)
-                                            if built then
+                                            local okBlt, built = pcall(buildColliderFromPart, blk, pos, scanBox, radiusLimit, cx, cy, cz)
+                                            if okBlt and built then
                                                 rec.col = built
                                                 cachedTailCols[#cachedTailCols + 1] = built
                                                 newBuilt = newBuilt + 1
@@ -5773,7 +5817,7 @@ local isWallBlocked = (function()
                                         if (os.clock() - tSlice) >= 0.0016 then
                                             task.wait(0.001)
                                             tSlice = os.clock()
-                                            if not cfg.Running or (game.JobId or "") ~= startJob or not game:IsLoaded() then
+                                            if not isWsJobActive(startJob) then
                                                 aborted = true
                                                 break
                                             end
@@ -5794,12 +5838,12 @@ local isWallBlocked = (function()
                     end
                     if not aborted and not didPrune and (nowT - lastPruneTick) >= 0.15 then
                         lastPruneTick = nowT
-                        pruneDeadCols(cachedMapCols)
-                        pruneDeadCols(cachedTailCols)
+                        pcall(pruneDeadCols, cachedMapCols)
+                        pcall(pruneDeadCols, cachedTailCols)
                         cacheDirty = true
                     end
                 end
-            end)
+            until true
 
             wsScanBusy = false
         end)
@@ -8298,7 +8342,7 @@ do
             wasTeleportingW = isTpNow
             local nowClk = os.clock()
             local nukeActiveVis = (not _G.BW_Teleporting) and (not ui or not ui.destroyed) and (cfg.BedNuker and (not _G.BW_IsHybridOn or _G.BW_IsHybridOn()) and (_G.BW_NukerVisual ~= nil or (nukeLabel and nukeLabel.Visible)))
-            local fullStepWait = nukeActiveVis and 0.012 or 0.011
+            local fullStepWait = 0.016
             if (nowClk - lastFullRenderClk) >= fullStepWait or not nukeActiveVis then
                 local stepDt = nowClk - lastFullRenderClk
                 lastFullRenderClk = nowClk
@@ -8309,7 +8353,7 @@ do
             elseif not _G.BW_Teleporting then
                 pcall(renderNukerVisual)
             end
-            task.wait(_G.BW_Teleporting and 0.05 or (nukeActiveVis and 0.006 or 0.011))
+            task.wait(_G.BW_Teleporting and 0.05 or 0.016)
         end
     end)
 end
@@ -8341,6 +8385,7 @@ local function resetAllJobGCCaches(curJob)
     _G.BW_SwordReachJob = nil
     _G.BW_UnifiedGCJob = nil
     _G.BW_UnifiedGCAttemptedJob = nil
+    _G.BW_KBFailCount = 0
 end
 
 _G.BW_EnsureKBGC = function()
@@ -8395,7 +8440,8 @@ _G.BW_EnsureGCCache = function(forceNow, extraHephVal)
     end
     local kbStillMissing = cfg.ReduceKB and (_G.BW_KBCacheJob ~= curJob or type(_G.BW_KBCache) ~= "table" or #_G.BW_KBCache == 0)
     if _G.BW_UnifiedGCAttemptedJob == curJob then
-        local retryWait = kbStillMissing and 4.0 or 90.0
+        local fails = _G.BW_KBFailCount or 0
+        local retryWait = kbStillMissing and ((fails >= 3 and 60.0) or (fails == 2 and 25.0) or (fails == 1 and 10.0) or 4.0) or 90.0
         if (tick() - (_G.BW_KBAttemptTick or 0)) < retryWait then
             return false
         end
@@ -8462,6 +8508,7 @@ _G.BW_EnsureGCCache = function(forceNow, extraHephVal)
         _G.BW_KBCache = kbList
         _G.BW_KBCacheJob = curJob
         if #kbList > 0 then
+            _G.BW_KBFailCount = 0
             if _G.BW_KBOrigJob ~= curJob then
                 _G.BW_KBOrigJob = curJob
                 _G.BW_KBOrigDir = (foundDir and foundDir >= 4200) and foundDir or (foundDir or 6227)
@@ -8474,6 +8521,8 @@ _G.BW_EnsureGCCache = function(forceNow, extraHephVal)
                     _G.BW_KBOrigUp = foundUp
                 end
             end
+        else
+            _G.BW_KBFailCount = (_G.BW_KBFailCount or 0) + 1
         end
         _G.BW_HephRangeCache = hephList
         _G.BW_HephRangeJob = curJob
@@ -8644,7 +8693,8 @@ task.spawn(function()
             end
             task.wait(0.2)
         else
-            local ok = pcall(function()
+            local reachWait = 0.05
+            repeat
                 local now = tick()
                 if ismouse1pressed and ismouse1pressed() then
                     lastClickTime = now
@@ -8655,24 +8705,29 @@ task.spawn(function()
                 if not active and reachPatchedForJob and (now - lastReachCheckTick) < 0.14 then
                     stopPin()
                     restoreSize(false)
-                    return
+                    break
                 end
                 lastReachCheckTick = now
 
-                local loaded = game:IsLoaded()
-                local curJob = game.JobId
+                local loaded, curJob = false, nil
+                pcall(function()
+                    loaded = game:IsLoaded()
+                    curJob = game.JobId
+                end)
                 if not loaded or not curJob or curJob == "" or curJob ~= lastJobId then
                     stopPin()
                     restoreSize(true)
-                    task.wait(0.5)
-                    return
+                    reachWait = 0.5
+                    break
                 end
 
-                local plrs = game:GetService("Players") or game:FindFirstChildOfClass("Players")
-                local rsvc = game:GetService("RunService") or game:FindFirstChildOfClass("RunService")
-                local lPlr = plrs and plrs.LocalPlayer
-                local char = lPlr and lPlr.Character
-                local hrp = char and char:FindFirstChild("HumanoidRootPart")
+                local plrs, lPlr, char, hrp = nil, nil, nil, nil
+                pcall(function()
+                    plrs = game:GetService("Players") or game:FindFirstChildOfClass("Players")
+                    lPlr = plrs and plrs.LocalPlayer
+                    char = lPlr and lPlr.Character
+                    hrp = char and char:FindFirstChild("HumanoidRootPart")
+                end)
 
                 if not lPlr or not char or not hrp then
                     stopPin()
@@ -8680,8 +8735,8 @@ task.spawn(function()
                     if appliedHephReach ~= nil and appliedHephReach ~= 17 and appliedHephJob == curJob then
                         applyHephRangeVal(17)
                     end
-                    task.wait(0.2)
-                    return
+                    reachWait = 0.2
+                    break
                 end
 
                 if not reachPatchedForJob and cfg.Reach and reachHoldingWeapon(char) then
@@ -8714,8 +8769,15 @@ task.spawn(function()
                 local winActive = (not isrbxactive) or isrbxactive()
 
                 if active and winActive and (isHephActive or (cfg.Reach and reachHoldingWeapon(char))) then
-                    local myPos = hrp.Position
-                    local myTeam = lPlr:GetAttribute("Team")
+                    reachWait = 0.016
+                    local myPos = getPosition(hrp)
+                    if not myPos then
+                        stopPin()
+                        restoreSize(false)
+                        break
+                    end
+                    local myTeam = nil
+                    pcall(function() myTeam = lPlr:GetAttribute("Team") end)
                     local isHeph = isHephActive
                     local bestRoot, bestAnchor, bestDist = nil, nil, (isHeph and HephUtil.getEffectiveRange(char) or 17.5)
 
@@ -8726,20 +8788,26 @@ task.spawn(function()
 
                     for _, p in ipairs(pList) do
                         if reachIsEnemy(lPlr, p, myTeam) then
-                            local c = p.Character
-                            if c and c.Parent then
-                                local r = c:FindFirstChild("HumanoidRootPart")
-                                local h = c:FindFirstChild("Humanoid")
-                                if r and r.Parent and h and h.Health > 0 then
-                                    local ut = c:FindFirstChild("UpperTorso") or c:FindFirstChild("Head") or r
-                                    local utPos = getPosition(ut)
-                                    if utPos then
-                                        local d = (utPos - myPos).Magnitude
-                                        if d > 0.1 and d < bestDist and not isInvalidTargetModel(c) then
-                                            bestDist = d
-                                            bestRoot = r
-                                            bestAnchor = ut
-                                        end
+                            local c, r, h, ut, hHp = nil, nil, nil, nil, 0
+                            pcall(function()
+                                c = p.Character
+                                if c and c.Parent then
+                                    r = c:FindFirstChild("HumanoidRootPart")
+                                    h = c:FindFirstChild("Humanoid")
+                                    hHp = h and h.Health or 0
+                                    if r and r.Parent and h and hHp > 0 then
+                                        ut = c:FindFirstChild("UpperTorso") or c:FindFirstChild("Head") or r
+                                    end
+                                end
+                            end)
+                            if ut then
+                                local utPos = getPosition(ut)
+                                if utPos then
+                                    local d = (utPos - myPos).Magnitude
+                                    if d > 0.1 and d < bestDist and not isInvalidTargetModel(c) then
+                                        bestDist = d
+                                        bestRoot = r
+                                        bestAnchor = ut
                                     end
                                 end
                             end
@@ -8749,8 +8817,15 @@ task.spawn(function()
                     if cfg.TargetNPCs then
                         for _, n in ipairs(cachedNPCs) do
                             local c = n.char
-                            if c and c.Parent and n.root and n.hum and n.hum.Health > 0 then
-                                local ut = c:FindFirstChild("UpperTorso") or n.head or n.root
+                            local npcAlive = false
+                            local ut = nil
+                            pcall(function()
+                                if c and c.Parent and n.root and n.hum and n.hum.Health > 0 then
+                                    npcAlive = true
+                                    ut = c:FindFirstChild("UpperTorso") or n.head or n.root
+                                end
+                            end)
+                            if npcAlive and ut then
                                 local utPos = getPosition(ut)
                                 if utPos then
                                     local d = (utPos - myPos).Magnitude
@@ -8765,25 +8840,29 @@ task.spawn(function()
                     end
 
                     if bestRoot and bestRoot.Parent then
-                        if lastSizedRoot and lastSizedRoot.Address ~= bestRoot.Address then
+                        local bestAddr = nil
+                        pcall(function() bestAddr = bestRoot.Address end)
+                        if lastSizedRoot and lastSizedRoot.Address ~= bestAddr then
                             restoreSize(false)
                         end
                         if lastSizedRoot == nil then
-                            bestRoot.CanCollide = false
-                            bestRoot.Size = isHeph and Vector3.new(8, 8, 8) or Vector3.new(6, 6, 6)
+                            pcall(function()
+                                bestRoot.CanCollide = false
+                                bestRoot.Size = isHeph and Vector3.new(8, 8, 8) or Vector3.new(6, 6, 6)
+                            end)
                             lastSizedRoot = bestRoot
                         end
 
                         if bestDist > 13.5 then
-                            local anchorPos = bestAnchor.Position
-                            local diff = myPos - anchorPos
-                            if diff.Magnitude > 0.1 then
+                            local anchorPos = getPosition(bestAnchor)
+                            local diff = anchorPos and (myPos - anchorPos)
+                            if diff and diff.Magnitude > 0.1 then
                                 local pull = math.min(3.5, bestDist - 13.5)
                                 local targetPos = anchorPos + diff.Unit * pull
                                 pinnedRoot = bestRoot
                                 pinnedCF = CFrame.new(targetPos.X, targetPos.Y, targetPos.Z)
                                 pcall(function()
-                                    if pinnedRoot.Parent ~= nil then
+                                    if pinnedRoot and pinnedRoot.Parent ~= nil then
                                         pinnedRoot.CFrame = pinnedCF
                                     end
                                 end)
@@ -8801,15 +8880,9 @@ task.spawn(function()
                     stopPin()
                     restoreSize(false)
                 end
-            end)
+            until true
 
-            if not ok then
-                stopPin()
-                restoreSize(true)
-                task.wait(0.25)
-            else
-                task.wait(0.01)
-            end
+            task.wait(reachWait)
         end
     end
 
@@ -10001,7 +10074,6 @@ task.spawn(function()
                 task.wait(0.20)
             else
             local loopUserM1 = false
-            pcall(function()
             local nowT = tick()
             if iskeypressed and not probeInFlight and (nowT - lastSwitchTick) > 0.045 then
                 for s = 1, 9 do
@@ -10020,8 +10092,11 @@ task.spawn(function()
                 end
             end
 
-            local invObj = charNow:FindFirstChild("InventoryFolder")
-            local invFolder = invObj and invObj.Value
+            local invFolder = nil
+            pcall(function()
+                local invObj = charNow:FindFirstChild("InventoryFolder")
+                invFolder = invObj and invObj.Value
+            end)
             if invFolder then
                 local ih = getHotbarContainer(lpNow, invFolder)
                 local bestPick, bestAxe, hasShears, ownedSet, invSig, unstackedOrder = getOwnedToolsAndBest(invFolder)
@@ -10365,19 +10440,17 @@ task.spawn(function()
                     end
                 end
             end
-            end)
             if cfg.AutoTool and zoneScanState and rootNow and not probeInFlight then
-                pcall(function()
-                    local rp = getPartPos(rootNow)
-                    if rp then
-                        local nowZ = tick()
-                        if (nowZ - nearBreakTick) >= 0.03 then
-                            refreshNearBreakables(rp, getBlocksFolder(), nowZ)
-                        end
+                local rp = nil
+                pcall(function() rp = getPartPos(rootNow) end)
+                if rp then
+                    local nowZ = tick()
+                    if (nowZ - nearBreakTick) >= 0.03 then
+                        refreshNearBreakables(rp, getBlocksFolder(), nowZ)
                     end
-                end)
+                end
             end
-            task.wait(cfg.AutoTool and (loopUserM1 and 0.012 or 0.032) or 0.12)
+            task.wait(cfg.AutoTool and (loopUserM1 and 0.015 or 0.042) or 0.12)
             end
         end
     end
@@ -10528,20 +10601,25 @@ task.spawn(function()
             end
             task.wait((not isLoaded or cJobNow == "") and 0.40 or ((kaBusy or manualMining) and 0.05 or 0.15))
         else
-            pcall(function()
             local nowT = tick()
             local nukeDelay = math.clamp(cfg.BedNukerDelay or 0.19, 0.05, 0.50)
             local canSwing = ((nowT - lastNukeTick) >= nukeDelay)
-            local instBroken = (lastVisualInst ~= nil and lastVisualInst.Parent == nil)
+            local instBroken = false
+            pcall(function() instBroken = (lastVisualInst ~= nil and lastVisualInst.Parent == nil) end)
             local needPlan = instBroken or ((nowT - lastPlanTick) >= 0.035) or (canSwing and (nowT - lastToolFailTick) >= 0.05)
+            local withinReachNow = false
             if not needPlan then
                 if _G.BW_NukerVisual then
                     _G.BW_NukerVisual.ts = nowT
+                    withinReachNow = true
                 end
             else
                 lastPlanTick = nowT
                 local charNow, lpNow = getLocalCharacterSafe()
-                local rootNow = charNow and (charNow:FindFirstChild("HumanoidRootPart") or charNow.PrimaryPart)
+                local rootNow = nil
+                pcall(function()
+                    rootNow = charNow and (charNow:FindFirstChild("HumanoidRootPart") or charNow.PrimaryPart)
+                end)
                 local myPos = rootNow and getPartPos(rootNow)
                 local remote = getDamageBlockRemote()
 
@@ -10551,7 +10629,9 @@ task.spawn(function()
 
                     for i = 1, #bedData do
                         local b = bedData[i]
-                        if b and b.part and b.part.Parent ~= nil then
+                        local bAlive = false
+                        pcall(function() bAlive = (b and b.part and b.part.Parent ~= nil) end)
+                        if bAlive then
                             local bp = getPartPos(b.part) or b.lastPos
                             if bp then
                                 local d = (bp - myPos).Magnitude
@@ -10566,13 +10646,26 @@ task.spawn(function()
                     end
 
                     if not targetBed then
-                        local lpTeamVal = lpNow and (lpNow:GetAttribute("Team") or lpNow:GetAttribute("TeamId") or (lpNow.Team and lpNow.Team.Name))
-                        for _, ch in ipairs(workspace:GetChildren()) do
-                            if isBedSelfName(ch.Name) and (ch.ClassName == "MeshPart" or ch.ClassName == "Part" or ch.ClassName == "Model") then
-                                local bTeam = ch:GetAttribute("TeamId") or ch:GetAttribute("Team")
-                                local own = (lpTeamVal and bTeam and tostring(lpTeamVal) == tostring(bTeam))
-                                    or (lpTeamVal and ch:GetAttribute("Team" .. tostring(lpTeamVal) .. "NoBreak") == true)
-                                if not own then
+                        local lpTeamVal = nil
+                        pcall(function()
+                            lpTeamVal = lpNow and (lpNow:GetAttribute("Team") or lpNow:GetAttribute("TeamId") or (lpNow.Team and lpNow.Team.Name))
+                        end)
+                        local okWs, wsList = pcall(function() return workspace:GetChildren() end)
+                        if okWs and type(wsList) == "table" then
+                            for _, ch in ipairs(wsList) do
+                                local chName, chClass, own = nil, nil, false
+                                pcall(function()
+                                    chName = ch.Name
+                                    chClass = ch.ClassName
+                                    if isBedSelfName(chName) and (chClass == "MeshPart" or chClass == "Part" or chClass == "Model") then
+                                        local bTeam = ch:GetAttribute("TeamId") or ch:GetAttribute("Team")
+                                        own = (lpTeamVal and bTeam and tostring(lpTeamVal) == tostring(bTeam))
+                                            or (lpTeamVal and ch:GetAttribute("Team" .. tostring(lpTeamVal) .. "NoBreak") == true)
+                                    else
+                                        chName = nil
+                                    end
+                                end)
+                                if chName and not own then
                                     local bp = getPartPos(ch)
                                     if bp then
                                         local d = (bp - myPos).Magnitude
@@ -11306,6 +11399,7 @@ task.spawn(function()
                         local withinReach = (hitPos ~= nil) and (not distWaitBedOutOfRange)
                             and ((hitPos - myPos).Magnitude <= range or (mode == 2 and nearExposedPos ~= nil))
                         if withinReach then
+                            withinReachNow = true
                             local visTs = tick()
                             local prevVisualInst = lastVisualInst
                             lastVisualInst = targetInst
@@ -11427,8 +11521,7 @@ task.spawn(function()
                     _G.BW_NukerVisual = nil
                 end
             end
-            end)
-            task.wait(0.01)
+            task.wait((withinReachNow or _G.BW_NukerVisual ~= nil) and 0.015 or 0.04)
         end
     end
 end)
@@ -12003,28 +12096,41 @@ task.spawn(function()
     local lastRefresh = 0
     local activeEnemies = {}
     local function refreshPlayers(fullDraftMode)
-        local plrs = Players or game:GetService("Players") or game:FindFirstChildOfClass("Players")
-        local lPlr = plrs and plrs.LocalPlayer
-        local myTeam = lPlr and (lPlr.Team and lPlr.Team.Name or tostring(lPlr:GetAttribute("Team") or "")) or ""
+        local plrs, lPlr, myTeam = nil, nil, ""
+        pcall(function()
+            plrs = Players or game:GetService("Players") or game:FindFirstChildOfClass("Players")
+            lPlr = plrs and plrs.LocalPlayer
+            myTeam = lPlr and (lPlr.Team and lPlr.Team.Name or tostring(lPlr:GetAttribute("Team") or "")) or ""
+        end)
         local enemies = {}
         local pList = getSafePlayersList()
         local idx = 0
         for _, p in ipairs(pList) do
             idx = idx + 1
-            if p and p.Parent ~= nil then
-                local kit = tostring(p:GetAttribute("PlayingAsKits") or "none")
+            local pAlive, pUid, pNameLower, kit, team = false, nil, "", "none", ""
+            pcall(function()
+                if p and p.Parent ~= nil then
+                    pAlive = true
+                    pUid = p.UserId
+                    pNameLower = p.Name:lower()
+                    kit = tostring(p:GetAttribute("PlayingAsKits") or "none")
+                    if fullDraftMode then
+                        team = p.Team and p.Team.Name or tostring(p:GetAttribute("Team") or "")
+                    end
+                end
+            end)
+            if pAlive and pUid then
                 if kit ~= "none" and kit ~= "nil" and kit ~= "" then
-                    _G.BWKitMemory[p.UserId] = kit
+                    _G.BWKitMemory[pUid] = kit
                 end
                 if fullDraftMode then
                     fetchDisplayNameAsync(p)
-                    local team = p.Team and p.Team.Name or tostring(p:GetAttribute("Team") or "")
                     if p ~= lPlr and team ~= "" and team ~= "Spectators" and team ~= myTeam then
                         local displayKit = kit
                         local suffix = ""
                         if displayKit == "none" or displayKit == "nil" or displayKit == "" then
-                            if _G.BWKitMemory[p.UserId] then
-                                displayKit = _G.BWKitMemory[p.UserId]
+                            if _G.BWKitMemory[pUid] then
+                                displayKit = _G.BWKitMemory[pUid]
                                 suffix = " (Last)"
                             else
                                 local hinted = inferKitFromCosmetics(p)
@@ -12038,8 +12144,8 @@ task.spawn(function()
                             fetchKitIconAsync(displayKit)
                         end
                         table.insert(enemies, {
-                            userId = p.UserId,
-                            nameLower = p.Name:lower(),
+                            userId = pUid,
+                            nameLower = pNameLower,
                             kit = displayKit,
                             suffix = suffix
                         })
@@ -12057,7 +12163,7 @@ task.spawn(function()
 
     local sawDraft = false
     while cfg.Running do
-        local okKt, waitKt = pcall(function()
+        local waitKt = 0.5
         local ktLoaded = false
         local ktJob = ""
         pcall(function()
@@ -12066,73 +12172,80 @@ task.spawn(function()
         end)
         if not ktLoaded or ktJob == "" or _G.BW_Teleporting or not cfg.KitTracker then
             if cfg.Running and (not ui or not ui.destroyed) then hideAllKitDrawings() end
-            return 0.45
+            waitKt = 0.45
         else
-            local draftMap = getDraftCardMap()
+            local okDm, draftMap = pcall(getDraftCardMap)
+            if not okDm then draftMap = nil end
             local nowClk = os.clock()
             if draftMap then
                 if nowClk - lastRefresh >= 0.45 then
                     lastRefresh = nowClk
-                    pcall(refreshPlayers, true)
+                    refreshPlayers(true)
                 end
-                if not cfg.Running then return 0.1 end
-                sawDraft = true
-                local activeThisFrame = {}
-                for _, e in ipairs(activeEnemies) do
-                    if not cfg.Running then return 0.1 end
-                    local uid = e.userId
-                    local disp = displayNames[uid]
-                    local cardInfo = (disp and draftMap[disp]) or draftMap[e.nameLower]
-                    if cardInfo and cardInfo.isHidden then
-                        local d = getPlayerDrawing(uid)
-                        activeThisFrame[uid] = true
-                        local kitKey = e.kit
-                        local actualName = (KIT_ACTUAL_NAMES[kitKey] or kitKey) .. e.suffix
-                        local bytes = _G.BWIconCache[kitKey]
-                        if bytes and kitKey ~= "none" then
-                            if not cfg.Running or (ui and ui.destroyed) then return 0.1 end
-                            if d.loadedKit ~= kitKey then
-                                if pcall(function() d.img.Data = bytes end) then
-                                    d.loadedKit = kitKey
+                if not cfg.Running then
+                    waitKt = 0.1
+                else
+                    sawDraft = true
+                    local activeThisFrame = {}
+                    for _, e in ipairs(activeEnemies) do
+                        if not cfg.Running then break end
+                        local uid = e.userId
+                        local disp = displayNames[uid]
+                        local cardInfo = (disp and draftMap[disp]) or draftMap[e.nameLower]
+                        if cardInfo and cardInfo.isHidden then
+                            local d = getPlayerDrawing(uid)
+                            activeThisFrame[uid] = true
+                            local kitKey = e.kit
+                            local actualName = (KIT_ACTUAL_NAMES[kitKey] or kitKey) .. e.suffix
+                            local bytes = _G.BWIconCache[kitKey]
+                            if bytes and kitKey ~= "none" then
+                                if not cfg.Running or (ui and ui.destroyed) then break end
+                                if d.loadedKit ~= kitKey then
+                                    if pcall(function() d.img.Data = bytes end) then
+                                        d.loadedKit = kitKey
+                                    end
                                 end
+                                d.img.Position = Vector2.new(cardInfo.iconCenter.X - 32, cardInfo.iconCenter.Y - 32)
+                                d.img.Visible = true
+                            else
+                                d.img.Visible = false
                             end
-                            d.img.Position = Vector2.new(cardInfo.iconCenter.X - 32, cardInfo.iconCenter.Y - 32)
-                            d.img.Visible = true
-                        else
-                            d.img.Visible = false
+                            d.txt.Text = actualName
+                            d.txt.Position = cardInfo.textPos
+                            d.txt.Visible = true
                         end
-                        d.txt.Text = actualName
-                        d.txt.Position = cardInfo.textPos
-                        d.txt.Visible = true
                     end
-                end
-                if not cfg.Running then return 0.1 end
-                for uid, d in pairs(kitPlayerDrawings) do
-                    if not activeThisFrame[uid] then
-                        d.img.Visible = false
-                        d.txt.Visible = false
+                    if cfg.Running then
+                        for uid, d in pairs(kitPlayerDrawings) do
+                            if not activeThisFrame[uid] then
+                                d.img.Visible = false
+                                d.txt.Visible = false
+                            end
+                        end
                     end
+                    waitKt = 0.10
                 end
-                return 0.10
             else
                 if cfg.Running and (not ui or not ui.destroyed) then hideAllKitDrawings() end
                 if sawDraft then
                     sawDraft = false
                     for _ = 1, 12 do
-                        if not cfg.Running or (ui and ui.destroyed) then return 0.1 end
+                        if not cfg.Running or (ui and ui.destroyed) then break end
                         task.wait(0.1)
                     end
-                    if cfg.Running and not _G.BW_Teleporting then pcall(refreshPlayers, false) end
+                    if cfg.Running and not _G.BW_Teleporting then refreshPlayers(false) end
                     lastRefresh = os.clock()
+                    waitKt = 0.1
                 elseif nowClk - lastRefresh >= 3.5 then
                     lastRefresh = nowClk
-                    if not _G.BW_Teleporting then pcall(refreshPlayers, false) end
+                    if not _G.BW_Teleporting then refreshPlayers(false) end
+                    waitKt = 0.65
+                else
+                    waitKt = 0.65
                 end
-                return 0.65
             end
         end
-        end)
-        task.wait(okKt and waitKt or 0.5)
+        task.wait(waitKt)
     end
 
     if cfg.Running then
@@ -12149,7 +12262,7 @@ local function cleanupAll()
     _G.BW_BedNukerActiveUntil = 0
     _G.BW_AutoToolMiningActive = false
     _G.BW_NukerVisual = nil
-    if ui then ui.destroyed = true end
+    if ui then pcall(function() ui.destroyed = true end) end
     local waitEnd = tick() + 0.45
     while tick() < waitEnd and (((_G.BW_BedNukerInFlight or 0) > 0) or _G.BW_GCScanInFlight) do
         task.wait(0.02)
