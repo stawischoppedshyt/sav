@@ -1,4 +1,3 @@
-
 local Players = nil
 local RunService = nil
 local UserInputService = nil
@@ -24,49 +23,18 @@ local cam = workspace.CurrentCamera or (workspace:FindFirstChildOfClass("Camera"
 if _G.BedWarsPvPCleanup then pcall(_G.BedWarsPvPCleanup) end
 if _G.BedWarsKACleanup then pcall(_G.BedWarsKACleanup) end
 if _G.CombinedESPSystem then pcall(_G.CombinedESPSystem) end
-_G.BW_Teleporting = false
+_G.BW_Teleporting = true
+_G.BW_BootReady = false
+_G.BW_LastRenderStepTick = 0
 
-do
-    local tStart = tick()
-    local t0 = tStart
-    while (tick() - t0) < 25 do
-        local loaded = false
-        pcall(function() loaded = game:IsLoaded() end)
-        if loaded then break end
-        task.wait(0.20)
+pcall(function()
+    if not Players then Players = game:GetService("Players") or game:FindFirstChildOfClass("Players") or game:FindFirstChild("Players") end
+    if Players and not lp then lp = Players.LocalPlayer end
+    if not cam then cam = workspace.CurrentCamera or (workspace:FindFirstChildOfClass("Camera")) end
+    if lp and lp.Parent and not mouse then
+        pcall(function() mouse = lp:GetMouse() end)
     end
-    t0 = tick()
-    while (tick() - t0) < 3 do
-        local camSubj = nil
-        pcall(function()
-            if not Players then Players = game:GetService("Players") or game:FindFirstChildOfClass("Players") or game:FindFirstChild("Players") end
-            if Players and not lp then lp = Players.LocalPlayer end
-            if not cam then cam = workspace.CurrentCamera or (workspace:FindFirstChildOfClass("Camera")) end
-            camSubj = cam and cam.CameraSubject
-        end)
-        if (Players and lp and lp.Character) or (camSubj and camSubj.Parent) then break end
-        task.wait(0.10)
-    end
-    pcall(function()
-        if not RunService then RunService = game:GetService("RunService") or game:FindFirstChildOfClass("RunService") end
-        if not UserInputService then UserInputService = game:GetService("UserInputService") or game:FindFirstChildOfClass("UserInputService") end
-        if not ReplicatedStorage then ReplicatedStorage = game:GetService("ReplicatedStorage") or game:FindFirstChildOfClass("ReplicatedStorage") end
-        if not CollectionService then CollectionService = game:GetService("CollectionService") or game:FindFirstChildOfClass("CollectionService") end
-        if not ProximityPromptService then ProximityPromptService = game:GetService("ProximityPromptService") or game:FindFirstChildOfClass("ProximityPromptService") end
-        if not lp and cam and cam.CameraSubject and cam.CameraSubject.Parent then
-            local invObj = cam.CameraSubject.Parent:FindFirstChild("InventoryFolder")
-            local invVal = invObj and invObj.Value
-            local pg = invVal and invVal.Parent and invVal.Parent.Parent
-            if pg and pg.Parent then
-                lp = pg.Parent
-                if lp.Parent then Players = lp.Parent end
-            end
-        end
-        if lp and not mouse then mouse = lp:GetMouse() end
-        if not cam then cam = workspace.CurrentCamera or (workspace:FindFirstChildOfClass("Camera")) end
-    end)
-    task.wait(0.02)
-end
+end)
 
 local function getCachedPlayersSvc()
     if Players and Players.Parent ~= nil then return Players end
@@ -200,6 +168,7 @@ _G.BedWarsKAConfig = {
     AdetundePause = true,
     VoidKnightSupport = true,
     ConsumeSpeed = 0.12,
+    HybridMode = true,
     BedNuker = false,
     BedNukerRange = 15,
     BedNukerMode = 1,
@@ -221,6 +190,7 @@ _G.BedWarsKAConfig = {
     BedESP = true,
     BedWeakSpot = true,
     CrateESP = true,
+    FishPondESP = true,
     PlayerESP = false,
     ArmorWeaponESP = true,
     TargetHUD = true,
@@ -230,6 +200,8 @@ _G.BedWarsKAConfig = {
     KitTracker = true,
     ESPTracers = true,
     StatsHUD = true,
+    VapeWatermark = true,
+    ArrayList = true,
 
     ElderIconSize = 28,
     BeeIconSize = 28,
@@ -267,12 +239,12 @@ local cfg = _G.BedWarsKAConfig
 
 local SAVE_KEYS = {
     "Enabled", "Reach", "ReduceKB", "KBHorizPct", "KBVertPct", "WallCheck", "FirstPersonOnly", "VisualSwing", "TargetNPCs",
-    "AdetundePause", "VoidKnightSupport", "ConsumeSpeed",
+    "AdetundePause", "VoidKnightSupport", "ConsumeSpeed", "HybridMode",
     "BedNuker", "BedNukerRange", "BedNukerMode", "BedNukerDelay",
     "AttackRange", "HephReachEnabled", "HephReach", "AttackInterval", "AttackFOV", "MinAimDot", "MaxTargets",
-    "ElderESP", "BeeESP", "MetalESP", "StarESP", "DropESP", "BedESP", "BedWeakSpot", "CrateESP",
+    "ElderESP", "BeeESP", "MetalESP", "StarESP", "DropESP", "BedESP", "BedWeakSpot", "CrateESP", "FishPondESP",
     "PlayerESP", "ArmorWeaponESP", "TargetHUD", "FOVCircle", "TargetIndicator", "StallHUD",
-    "KitTracker", "ESPTracers", "StatsHUD",
+    "KitTracker", "ESPTracers", "StatsHUD", "VapeWatermark", "ArrayList",
     "ElderIconSize", "BeeIconSize", "MetalIconSize", "StarIconSize", "DropIconSize", "BedIconSize", "CrateIconSize",
     "MaxTracers", "BedAlarm", "BedAlarmRange", "AutoTool", "AutoToolRestore", "StaffDetector", "TracerTop", "TracerBottom",
     "MainX", "MainY", "BlatantX", "BlatantY", "RenderX", "RenderY", "UtilityX", "UtilityY",
@@ -285,8 +257,8 @@ local BIND_CFG_KEYS = {
     "Enabled", "Reach", "HephReachEnabled", "ReduceKB", "WallCheck", "FirstPersonOnly",
     "VisualSwing", "TargetNPCs", "AdetundePause", "VoidKnightSupport", "BedNuker",
     "ElderESP", "BeeESP", "MetalESP", "StarESP", "DropESP", "BedESP", "BedWeakSpot",
-    "CrateESP", "PlayerESP", "ArmorWeaponESP", "TargetHUD", "TargetIndicator",
-    "StallHUD", "KitTracker", "FOVCircle", "ESPTracers", "StatsHUD",
+    "CrateESP", "PlayerESP", "ArmorWeaponESP", "TargetHUD", "TargetIndicator", "FishPondESP",
+    "StallHUD", "KitTracker", "FOVCircle", "ESPTracers", "StatsHUD", "VapeWatermark", "ArrayList",
     "BedAlarm", "TracerTop", "TracerBottom", "AutoTool", "AutoToolRestore", "StaffDetector"
 }
 for _, bk in ipairs(BIND_CFG_KEYS) do
@@ -392,6 +364,62 @@ end
 
 loadConfig()
 
+do
+    local hybridEnvBlocked = false
+    local hybridRuntimeBlocked = false
+    local lastEnvProbe = 0
+
+    local function probeHybridEnv(forceNow)
+        local now = tick()
+        if not forceNow and (now - lastEnvProbe) < 2.0 then
+            return not hybridEnvBlocked
+        end
+        lastEnvProbe = now
+        local blocked = false
+        pcall(function()
+            local g = getfenv and getfenv(0) or _G
+            local fn = (g and (g.ishybrid or g.ishybridenabled or g.is_hybrid or g.gethybrid or g.gethybridmode))
+                or ishybrid or ishybridenabled or is_hybrid or gethybrid or gethybridmode
+            if type(fn) == "function" then
+                local okH, resH = pcall(fn)
+                if okH and resH == false then
+                    blocked = true
+                end
+            elseif type(fn) == "boolean" and fn == false then
+                blocked = true
+            end
+        end)
+        hybridEnvBlocked = blocked
+        return not blocked
+    end
+
+    _G.BW_RefreshHybridEnv = probeHybridEnv
+    _G.BW_IsHybridOn = function()
+        return (cfg.HybridMode == true) and (not hybridEnvBlocked) and (not hybridRuntimeBlocked)
+    end
+    _G.BW_IsHybridEnvBlocked = function()
+        return hybridEnvBlocked or hybridRuntimeBlocked
+    end
+    _G.BW_ReportHybridError = function(err)
+        local msg = tostring(err or ""):lower()
+        if msg:find("hybrid") or msg:find("not enabled") or msg:find("disabled") then
+            if not hybridRuntimeBlocked then
+                hybridRuntimeBlocked = true
+                _G.BW_ForceArrayDirty = true
+                if _G.BW_OnHybridStateChanged then pcall(_G.BW_OnHybridStateChanged, false) end
+                if _G.BW_NotifyHybridLock then pcall(_G.BW_NotifyHybridLock, "Matcha Hybrid OFF - remote modules locked") end
+            end
+            return true
+        end
+        return false
+    end
+    _G.BW_ResetHybridRuntimeBlock = function()
+        hybridRuntimeBlocked = false
+        probeHybridEnv(true)
+    end
+    probeHybridEnv(true)
+end
+
 local function isValidName(n)
     if type(n) ~= "string" or n == "" then return false end
     local nl = n:lower()
@@ -413,18 +441,18 @@ local KEY_RSHIFT = keyVal(Enum.KeyCode.RightShift) or 303
 local KEY_INSERT = keyVal(Enum.KeyCode.Insert) or 277
 
 local THEME = {
-    HeaderBg    = Color3.fromRGB(20, 20, 22),
-    RowOff      = Color3.fromRGB(24, 24, 26),
-    RowOn       = Color3.fromRGB(74, 238, 128),
-    RowBorder   = Color3.fromRGB(18, 18, 20),
-    DrawerBg    = Color3.fromRGB(16, 16, 18),
-    SliderTrack = Color3.fromRGB(36, 36, 40),
-    SliderFill  = Color3.fromRGB(74, 238, 128),
-    TextTitle   = Color3.fromRGB(245, 245, 248),
-    TextOff     = Color3.fromRGB(215, 215, 220),
-    TextOn      = Color3.fromRGB(12, 16, 14),
-    DotsOff     = Color3.fromRGB(90, 90, 96),
-    DotsOn      = Color3.fromRGB(12, 16, 14)
+    HeaderBg    = Color3.fromRGB(20, 20, 24),
+    RowOff      = Color3.fromRGB(24, 24, 28),
+    RowOn       = Color3.fromRGB(48, 224, 108),
+    RowBorder   = Color3.fromRGB(18, 18, 22),
+    DrawerBg    = Color3.fromRGB(18, 18, 22),
+    SliderTrack = Color3.fromRGB(40, 40, 48),
+    SliderFill  = Color3.fromRGB(48, 224, 108),
+    TextTitle   = Color3.fromRGB(242, 244, 248),
+    TextOff     = Color3.fromRGB(205, 208, 216),
+    TextOn      = Color3.fromRGB(14, 18, 16),
+    DotsOff     = Color3.fromRGB(108, 110, 120),
+    DotsOn      = Color3.fromRGB(14, 18, 16)
 }
 
 local function createRoundedBox(zIndex, r, initialColor, drawList)
@@ -444,10 +472,10 @@ local function createRoundedBox(zIndex, r, initialColor, drawList)
         topSq  = mk("Square", { Filled = true, Thickness = 0, Color = initialColor, Transparency = 1, Visible = false, ZIndex = zIndex }),
         mainSq = mk("Square", { Filled = true, Thickness = 0, Color = initialColor, Transparency = 1, Visible = false, ZIndex = zIndex }),
         botSq  = mk("Square", { Filled = true, Thickness = 0, Color = initialColor, Transparency = 1, Visible = false, ZIndex = zIndex }),
-        tl     = mk("Circle", { Filled = true, NumSides = 28, Radius = r, Color = initialColor, Transparency = 1, Visible = false, ZIndex = zIndex }),
-        tr     = mk("Circle", { Filled = true, NumSides = 28, Radius = r, Color = initialColor, Transparency = 1, Visible = false, ZIndex = zIndex }),
-        bl     = mk("Circle", { Filled = true, NumSides = 28, Radius = r, Color = initialColor, Transparency = 1, Visible = false, ZIndex = zIndex }),
-        br     = mk("Circle", { Filled = true, NumSides = 28, Radius = r, Color = initialColor, Transparency = 1, Visible = false, ZIndex = zIndex })
+        tl     = mk("Circle", { Filled = true, NumSides = 12, Radius = r, Color = initialColor, Transparency = 1, Visible = false, ZIndex = zIndex }),
+        tr     = mk("Circle", { Filled = true, NumSides = 12, Radius = r, Color = initialColor, Transparency = 1, Visible = false, ZIndex = zIndex }),
+        bl     = mk("Circle", { Filled = true, NumSides = 12, Radius = r, Color = initialColor, Transparency = 1, Visible = false, ZIndex = zIndex }),
+        br     = mk("Circle", { Filled = true, NumSides = 12, Radius = r, Color = initialColor, Transparency = 1, Visible = false, ZIndex = zIndex })
     }
     function box:Hide()
         if not self.shown then return end
@@ -558,22 +586,26 @@ do
 end
 
 local UI_COLORS = {
-    Stroke      = Color3.fromRGB(58, 58, 64),
-    MainBg      = Color3.fromRGB(23, 22, 25),
-    CatBg       = Color3.fromRGB(26, 25, 27),
-    RowOff      = Color3.fromRGB(26, 25, 27),
-    RowOn       = Color3.fromRGB(50, 228, 108),
-    DrawerBg    = Color3.fromRGB(20, 19, 22),
-    SliderTrack = Color3.fromRGB(42, 42, 48),
-    SliderFill  = Color3.fromRGB(50, 228, 108),
-    Knob        = Color3.fromRGB(50, 228, 108),
-    PillBg      = Color3.fromRGB(34, 33, 38),
-    Divider     = Color3.fromRGB(36, 36, 42),
-    TextTitle   = Color3.fromRGB(232, 234, 238),
-    TextOff     = Color3.fromRGB(186, 188, 196),
-    TextOn      = Color3.fromRGB(26, 30, 27),
-    TextGreen   = Color3.fromRGB(50, 228, 108),
-    Muted       = Color3.fromRGB(128, 130, 140)
+    Stroke      = Color3.fromRGB(52, 52, 60),
+    MainBg      = Color3.fromRGB(20, 20, 24),
+    CatBg       = Color3.fromRGB(24, 24, 28),
+    RowOff      = Color3.fromRGB(24, 24, 28),
+    RowHover    = Color3.fromRGB(32, 32, 38),
+    RowOn       = Color3.fromRGB(48, 224, 108),
+    DrawerBg    = Color3.fromRGB(18, 18, 22),
+    SliderTrack = Color3.fromRGB(40, 40, 48),
+    SliderFill  = Color3.fromRGB(48, 224, 108),
+    Knob        = Color3.fromRGB(48, 224, 108),
+    PillBg      = Color3.fromRGB(34, 34, 42),
+    PillOn      = Color3.fromRGB(24, 62, 38),
+    PillLock    = Color3.fromRGB(64, 26, 30),
+    Divider     = Color3.fromRGB(36, 36, 44),
+    TextTitle   = Color3.fromRGB(238, 240, 245),
+    TextOff     = Color3.fromRGB(194, 196, 204),
+    TextOn      = Color3.fromRGB(18, 24, 20),
+    TextGreen   = Color3.fromRGB(48, 224, 108),
+    TextRed     = Color3.fromRGB(245, 95, 100),
+    Muted       = Color3.fromRGB(132, 134, 146)
 }
 
 UILib.VK_NAMES = {
@@ -607,7 +639,8 @@ function UILib.new()
     self.drawings = {}
     self.connections = {}
     self.windows = {}
-    self.visible = true
+    self.visible = false
+    self.bootDone = false
     self.dirty = true
     self.lastVisibleState = nil
     self.filterActiveOnly = false
@@ -639,13 +672,14 @@ function UILib.new()
     end)
 
     self.searchPos = Vector2.new(math.floor(vx * 0.5 - 110), 14)
-    self.searchW = 220
+    self.searchW = 240
     self.searchH = 34
     self.searchBorder = createRoundedBox(9, 6, UI_COLORS.Stroke, self.drawings)
     self.searchBg = createRoundedBox(10, 5, UI_COLORS.MainBg, self.drawings)
     self.searchIcon = self:newDrawing("Image", { Size = Vector2.new(14, 14), Transparency = 1, Visible = false, ZIndex = 13 })
     if NEWVAPE_ICONS.search then pcall(function() self.searchIcon.Data = NEWVAPE_ICONS.search end) end
     self.searchText = self:newDrawing("Text", { Text = "Filter: All", Size = 12, Font = 2, Color = UI_COLORS.Muted, Outline = false, Center = false, Transparency = 1, Visible = false, ZIndex = 13 })
+    self.searchHybTxt = self:newDrawing("Text", { Text = "HYBRID", Size = 10, Font = 2, Color = UI_COLORS.TextGreen, Outline = false, Center = false, Transparency = 1, Visible = false, ZIndex = 13 })
 
     local mx = math.clamp(cfg.MainX or 16, 8, math.max(40, vx - 230))
     local my = math.clamp(cfg.MainY or 64, 48, math.max(80, vy - 240))
@@ -654,7 +688,7 @@ function UILib.new()
         ui = self,
         pos = Vector2.new(mx, my),
         targetPos = Vector2.new(mx, my),
-        width = 210,
+        width = 212,
         headerH = 40,
         dirty = true,
         needsIconSync = true,
@@ -670,6 +704,9 @@ function UILib.new()
         profTxt = self:newDrawing("Text", { Text = "Profiles", Size = 12, Font = 2, Color = UI_COLORS.TextOff, Outline = false, Center = false, Transparency = 1, Visible = false, ZIndex = 13 }),
         profPill = createRoundedBox(12, 4, UI_COLORS.PillBg, self.drawings),
         profPillTxt = self:newDrawing("Text", { Text = "default", Size = 11, Font = 2, Color = UI_COLORS.TextOff, Outline = false, Center = true, Transparency = 1, Visible = false, ZIndex = 13 }),
+        hybTxt = self:newDrawing("Text", { Text = "Hybrid Mode", Size = 12, Font = 2, Color = UI_COLORS.TextOff, Outline = false, Center = false, Transparency = 1, Visible = false, ZIndex = 13 }),
+        hybPill = createRoundedBox(12, 4, UI_COLORS.PillOn, self.drawings),
+        hybPillTxt = self:newDrawing("Text", { Text = "ON", Size = 10, Font = 2, Color = UI_COLORS.TextGreen, Outline = false, Center = true, Transparency = 1, Visible = false, ZIndex = 13 }),
         saveTxt = self:newDrawing("Text", { Text = "Save config", Size = 11, Font = 2, Color = UI_COLORS.Muted, Outline = false, Center = false, Transparency = 1, Visible = false, ZIndex = 13 }),
         bindTxt = self:newDrawing("Text", { Text = "RShift", Size = 11, Font = 2, Color = UI_COLORS.Muted, Outline = false, Center = false, Transparency = 1, Visible = false, ZIndex = 13 }),
         catRows = {}
@@ -680,8 +717,189 @@ function UILib.new()
     if NEWVAPE_ICONS.settings then pcall(function() self.mainWin.settingsImg.Data = NEWVAPE_ICONS.settings end) end
     if NEWVAPE_ICONS.profiles then pcall(function() self.mainWin.profIcon.Data = NEWVAPE_ICONS.profiles end) end
 
+    _G.BW_OnHybridStateChanged = function()
+        self.dirty = true
+        self.mainWin.dirty = true
+        for _, w in ipairs(self.windows) do
+            w.dirty = true
+        end
+        _G.BW_ForceArrayDirty = true
+    end
+
     self:bindInput()
     return self
+end
+
+function UILib:isHybridOn()
+    if _G.BW_IsHybridOn then
+        return _G.BW_IsHybridOn()
+    end
+    return cfg.HybridMode == true
+end
+
+function UILib:StartSplash()
+    task.spawn(function()
+        local vx, vy = 1920, 1080
+        pcall(function()
+            local c = cam or workspace.CurrentCamera
+            if c and c.ViewportSize then
+                vx, vy = c.ViewportSize.X, c.ViewportSize.Y
+            end
+        end)
+        local w, h = 276, 94
+        local x = math.floor(vx * 0.5 - w * 0.5)
+        local y = math.floor(vy * 0.5 - h * 0.5)
+        local trackW = w - 36
+        local sList = {}
+        local border = createRoundedBox(90, 8, UI_COLORS.Stroke, sList)
+        local bg = createRoundedBox(91, 7, UI_COLORS.MainBg, sList)
+        local barBg = createRoundedBox(92, 3, UI_COLORS.SliderTrack, sList)
+        local barFill = createRoundedBox(93, 3, UI_COLORS.RowOn, sList)
+        local logo = Drawing.new("Image")
+        logo.Size = Vector2.new(55, 16); logo.Position = Vector2.new(x + 18, y + 16); logo.ZIndex = 94; logo.Transparency = 1; logo.Visible = false
+        if NEWVAPE_ICONS.vapeLogo then pcall(function() logo.Data = NEWVAPE_ICONS.vapeLogo end) end
+        sList[#sList + 1] = logo
+        local v4 = Drawing.new("Image")
+        v4.Size = Vector2.new(23, 16); v4.Position = Vector2.new(x + 75, y + 16); v4.ZIndex = 94; v4.Transparency = 1; v4.Visible = false
+        if NEWVAPE_ICONS.v4Green then pcall(function() v4.Data = NEWVAPE_ICONS.v4Green end) end
+        sList[#sList + 1] = v4
+        local titleT = Drawing.new("Text")
+        titleT.Text = "bedwars edition"; titleT.Size = 11; titleT.Font = 2; titleT.Color = UI_COLORS.Muted
+        titleT.Position = Vector2.new(x + 106, y + 18); titleT.ZIndex = 94; titleT.Transparency = 1; titleT.Visible = true
+        sList[#sList + 1] = titleT
+        local stageT = Drawing.new("Text")
+        stageT.Text = "Waiting for game..."; stageT.Size = 12; stageT.Font = 2; stageT.Color = UI_COLORS.TextOff
+        stageT.Position = Vector2.new(x + 18, y + 44); stageT.ZIndex = 94; stageT.Transparency = 1; stageT.Visible = true
+        sList[#sList + 1] = stageT
+        local pctT = Drawing.new("Text")
+        pctT.Text = "5%"; pctT.Size = 11; pctT.Font = 2; pctT.Color = UI_COLORS.TextGreen
+        pctT.Position = Vector2.new(x + w - 42, y + 44); pctT.ZIndex = 94; pctT.Transparency = 1; pctT.Visible = true
+        sList[#sList + 1] = pctT
+
+        border:Update(x - 1, y - 1, w + 2, h + 2, UI_COLORS.Stroke, true)
+        bg:Update(x, y, w, h, UI_COLORS.MainBg, true)
+        barBg:Update(x + 18, y + 66, trackW, 6, UI_COLORS.SliderTrack, true)
+
+        local dispPct = 0.05
+        local function setStage(targetPct, msg)
+            stageT.Text = msg
+            if logo.IsLoaded then logo.Visible = true end
+            if v4.IsLoaded then v4.Visible = true end
+            while dispPct < targetPct and cfg.Running and not self.destroyed do
+                dispPct = math.min(targetPct, dispPct + 0.045)
+                local fw = math.max(8, math.floor(trackW * dispPct))
+                barFill:Update(x + 18, y + 66, fw, 6, UI_COLORS.RowOn, true)
+                pctT.Text = string.format("%d%%", math.floor(dispPct * 100 + 0.5))
+                if logo.IsLoaded then logo.Visible = true end
+                if v4.IsLoaded then v4.Visible = true end
+                task.wait(0.016)
+            end
+        end
+
+        setStage(0.10, "Waiting for game load...")
+        local tLoad = tick()
+        while cfg.Running and not self.destroyed and (tick() - tLoad) < 12.0 do
+            local isL = false
+            pcall(function() isL = game:IsLoaded() end)
+            if isL then break end
+            if logo.IsLoaded then logo.Visible = true end
+            if v4.IsLoaded then v4.Visible = true end
+            task.wait(0.05)
+        end
+
+        if not cfg.Running or self.destroyed then
+            for _, d in ipairs(sList) do pcall(function() d.Visible = false; d:Remove() end) end
+            return
+        end
+        setStage(0.35, "Resolving player & camera...")
+
+        local tSvc = tick()
+        while cfg.Running and not self.destroyed and (tick() - tSvc) < 4.5 do
+            local gotLp, gotCam = false, false
+            pcall(function()
+                if not Players or Players.Parent == nil then
+                    Players = game:GetService("Players") or game:FindFirstChildOfClass("Players") or game:FindFirstChild("Players")
+                end
+                if Players and (not lp or lp.Parent == nil) then
+                    lp = Players.LocalPlayer
+                end
+                if not cam or cam.Parent == nil then
+                    cam = workspace.CurrentCamera or workspace:FindFirstChildOfClass("Camera")
+                end
+                if not RunService then RunService = game:GetService("RunService") or game:FindFirstChildOfClass("RunService") end
+                if not UserInputService then UserInputService = game:GetService("UserInputService") or game:FindFirstChildOfClass("UserInputService") end
+                if not ReplicatedStorage then ReplicatedStorage = game:GetService("ReplicatedStorage") or game:FindFirstChildOfClass("ReplicatedStorage") end
+                if not CollectionService then CollectionService = game:GetService("CollectionService") or game:FindFirstChildOfClass("CollectionService") end
+                if not ProximityPromptService then ProximityPromptService = game:GetService("ProximityPromptService") or game:FindFirstChildOfClass("ProximityPromptService") end
+                gotLp = (lp ~= nil and lp.Parent ~= nil)
+                gotCam = (cam ~= nil and cam.Parent ~= nil)
+                if gotLp and not mouse then mouse = lp:GetMouse() end
+            end)
+            if gotLp and gotCam then break end
+            task.wait(0.05)
+        end
+
+        if not cfg.Running or self.destroyed then
+            for _, d in ipairs(sList) do pcall(function() d.Visible = false; d:Remove() end) end
+            return
+        end
+        setStage(0.60, "Checking hybrid & icons...")
+
+        if _G.BW_RefreshHybridEnv then
+            pcall(_G.BW_RefreshHybridEnv, true)
+        end
+        local tIcons = tick()
+        while cfg.Running and not self.destroyed and (tick() - tIcons) < 0.65 do
+            if logo.IsLoaded and v4.IsLoaded and self.searchIcon.IsLoaded then break end
+            if logo.IsLoaded then logo.Visible = true end
+            if v4.IsLoaded then v4.Visible = true end
+            task.wait(0.03)
+        end
+
+        if not cfg.Running or self.destroyed then
+            for _, d in ipairs(sList) do pcall(function() d.Visible = false; d:Remove() end) end
+            return
+        end
+        setStage(0.80, self:isHybridOn() and "Starting render (Hybrid ON)..." or "Starting render (Hybrid LOCKED)...")
+
+        _G.BW_BootReady = true
+        local tRender = tick()
+        while cfg.Running and not self.destroyed and (tick() - tRender) < 1.5 do
+            if (_G.BW_LastRenderStepTick or 0) > 0 then break end
+            task.wait(0.025)
+        end
+
+        if not cfg.Running or self.destroyed then
+            for _, d in ipairs(sList) do pcall(function() d.Visible = false; d:Remove() end) end
+            return
+        end
+
+        setStage(1.0, "Ready")
+        task.wait(0.10)
+
+        for step = 1, 6 do
+            if not cfg.Running or self.destroyed then break end
+            local tr = 1 - (step / 6)
+            for _, d in ipairs(sList) do
+                pcall(function() d.Transparency = tr end)
+            end
+            task.wait(0.018)
+        end
+        for _, d in ipairs(sList) do
+            pcall(function() d.Visible = false; d:Remove() end)
+        end
+
+        if cfg.Running and not self.destroyed then
+            self.bootDone = true
+            self.visible = true
+            self.lastVisibleState = nil
+            self.dirty = true
+            self.mainWin.dirty = true
+            for _, wObj in ipairs(self.windows) do
+                wObj.dirty = true
+            end
+        end
+    end)
 end
 
 function UILib:newDrawing(className, props)
@@ -711,6 +929,7 @@ function UILib:hideMainHub()
     self.searchBg:Hide()
     self.searchIcon.Visible = false
     self.searchText.Visible = false
+    self.searchHybTxt.Visible = false
     mw.borderBox:Hide()
     mw.bgBox:Hide()
     mw.logoImg.Visible = false
@@ -722,6 +941,9 @@ function UILib:hideMainHub()
     mw.profTxt.Visible = false
     mw.profPill:Hide()
     mw.profPillTxt.Visible = false
+    mw.hybTxt.Visible = false
+    mw.hybPill:Hide()
+    mw.hybPillTxt.Visible = false
     mw.saveTxt.Visible = false
     mw.bindTxt.Visible = false
     for _, cr in ipairs(mw.catRows) do
@@ -734,10 +956,11 @@ end
 function UILib:renderMainHub()
     local vx = 1920
     pcall(function()
-        local c = workspace.CurrentCamera
+        local c = cam or workspace.CurrentCamera
         if c and c.ViewportSize then vx = c.ViewportSize.X end
     end)
 
+    local hybOn = self:isHybridOn()
     local sx = math.floor(vx * 0.5 - self.searchW * 0.5)
     local sy = 14
     self.searchPos = Vector2.new(sx, sy)
@@ -745,10 +968,14 @@ function UILib:renderMainHub()
     self.searchBg:Update(sx, sy, self.searchW, self.searchH, UI_COLORS.MainBg, true)
     self.searchIcon.Position = Vector2.new(sx + self.searchW - 24, sy + 10)
     self.searchIcon.Visible = self.searchIcon.IsLoaded
-    self.searchText.Text = self.filterActiveOnly and "Filter: Active Only" or "Filter: All Modules"
+    self.searchText.Text = self.filterActiveOnly and "Filter: Active" or "Filter: All"
     self.searchText.Color = self.filterActiveOnly and UI_COLORS.TextGreen or UI_COLORS.Muted
     self.searchText.Position = Vector2.new(sx + 12, sy + 11)
     self.searchText.Visible = true
+    self.searchHybTxt.Text = hybOn and "HYBRID" or "LOCKED"
+    self.searchHybTxt.Color = hybOn and UI_COLORS.TextGreen or UI_COLORS.TextRed
+    self.searchHybTxt.Position = Vector2.new(sx + self.searchW - 76, sy + 12)
+    self.searchHybTxt.Visible = true
 
     local mw = self.mainWin
     local x = math.floor(mw.pos.X)
@@ -756,7 +983,8 @@ function UILib:renderMainHub()
     local w = mw.width
     local catH = 30
     local numCats = #self.windows
-    local totalH = mw.headerH + (numCats * catH) + 74
+    local totalH = mw.headerH + (numCats * catH) + 102
+    mw.totalH = totalH
 
     mw.borderBox:Update(x - 1, y - 1, w + 2, totalH + 2, UI_COLORS.Stroke, true)
     mw.bgBox:Update(x, y, w, totalH, UI_COLORS.MainBg, true)
@@ -827,6 +1055,16 @@ function UILib:renderMainHub()
     mw.profPillTxt.Position = Vector2.new(x + w - 40, profY + 4)
     mw.profPillTxt.Visible = true
 
+    local hybY = curY + 54
+    mw.hybTxt.Position = Vector2.new(x + 14, hybY + 3)
+    mw.hybTxt.Visible = true
+    mw.hybPill:Update(x + w - 66, hybY + 1, 52, 18, hybOn and UI_COLORS.PillOn or UI_COLORS.PillLock, true)
+    mw.hybPillTxt.Text = hybOn and "ON" or "LOCKED"
+    mw.hybPillTxt.Color = hybOn and UI_COLORS.TextGreen or UI_COLORS.TextRed
+    mw.hybPillTxt.Position = Vector2.new(x + w - 40, hybY + 4)
+    mw.hybPillTxt.Visible = true
+    mw.hybridRect = { x1 = x + 10, y1 = hybY - 2, x2 = x + w - 10, y2 = hybY + 22 }
+
     local footY = y + totalH - 20
     local savingFlash = self.saveFlashUntil > 0
     mw.saveTxt.Text = savingFlash and "Saved config!" or "Save config"
@@ -885,7 +1123,8 @@ function UILib:CreateWindow(title, startPos, iconType, onMoveSave, openKey)
         headerSep = uiSelf:newDrawing("Line", { Thickness = 1, Color = UI_COLORS.Divider, Transparency = 1, Visible = false, ZIndex = 12 }),
         iconImg = uiSelf:newDrawing("Image", { Size = Vector2.new(14, 14), Transparency = 1, Visible = false, ZIndex = 13 }),
         chevronImg = uiSelf:newDrawing("Image", { Size = Vector2.new(9, 5), Transparency = 1, Visible = false, ZIndex = 13 }),
-        titleTxt = uiSelf:newDrawing("Text", { Text = title, Size = 13, Font = 2, Color = UI_COLORS.TextTitle, Outline = false, Center = false, Transparency = 1, Visible = false, ZIndex = 13 })
+        titleTxt = uiSelf:newDrawing("Text", { Text = title, Size = 13, Font = 2, Color = UI_COLORS.TextTitle, Outline = false, Center = false, Transparency = 1, Visible = false, ZIndex = 13 }),
+        lockNote = uiSelf:newDrawing("Text", { Text = "", Size = 10, Font = 2, Color = UI_COLORS.Muted, Outline = false, Center = true, Transparency = 1, Visible = false, ZIndex = 13 })
     }
 
     if NEWVAPE_ICONS[iconKey] then pcall(function() win.iconImg.Data = NEWVAPE_ICONS[iconKey] end) end
@@ -898,6 +1137,7 @@ function UILib:CreateWindow(title, startPos, iconType, onMoveSave, openKey)
         self.iconImg.Visible = false
         self.chevronImg.Visible = false
         self.titleTxt.Visible = false
+        self.lockNote.Visible = false
         for _, m in ipairs(self.modules) do
             m:Hide()
         end
@@ -914,6 +1154,7 @@ function UILib:CreateWindow(title, startPos, iconType, onMoveSave, openKey)
             bindCfgKey = bindCfgKey,
             bindKey = math.max(0, math.floor(initBind)),
             isButton = isBtn,
+            requiresHybrid = spec.requiresHybrid or false,
             flashUntil = 0,
             enabled = (not isBtn) and (spec.default or false) or false,
             defaultVal = (not isBtn) and (spec.default or false) or false,
@@ -942,6 +1183,7 @@ function UILib:CreateWindow(title, startPos, iconType, onMoveSave, openKey)
             self.dotsLight.Visible = false
             self.dotsDark.Visible = false
             for _, s in ipairs(self.sliders) do
+                s.drawerY = -9999
                 s:Hide()
             end
         end
@@ -998,11 +1240,16 @@ function UILib:CreateWindow(title, startPos, iconType, onMoveSave, openKey)
         local w = self.width
         local hh = self.headerH
         local onlyActive = self.ui.filterActiveOnly
+        local hybOn = self.ui:isHybridOn()
 
         local contentH = 0
+        local lockedCount = 0
         if not self.collapsed then
             for _, m in ipairs(self.modules) do
-                if not onlyActive or m.enabled or m.isButton then
+                local lockedOut = (m.requiresHybrid and not hybOn)
+                if lockedOut then
+                    lockedCount = lockedCount + 1
+                elseif not onlyActive or m.enabled or m.isButton then
                     contentH = contentH + self.rowH
                     if m.expanded then
                         contentH = contentH + (#m.sliders * self.sliderH)
@@ -1011,7 +1258,8 @@ function UILib:CreateWindow(title, startPos, iconType, onMoveSave, openKey)
             end
         end
 
-        local totalH = self.collapsed and hh or (hh + contentH + self.footerH)
+        local lockNoteH = (not self.collapsed and lockedCount > 0) and 18 or 0
+        local totalH = self.collapsed and hh or (hh + contentH + lockNoteH + self.footerH)
         self.totalH = totalH
         self.borderBox:Update(x - 1, y - 1, w + 2, totalH + 2, UI_COLORS.Stroke, true)
         self.bgBox:Update(x, y, w, totalH, UI_COLORS.CatBg, true)
@@ -1035,6 +1283,7 @@ function UILib:CreateWindow(title, startPos, iconType, onMoveSave, openKey)
 
         if self.collapsed then
             self.headerSep.Visible = false
+            self.lockNote.Visible = false
             for _, m in ipairs(self.modules) do
                 m:Hide()
             end
@@ -1050,15 +1299,19 @@ function UILib:CreateWindow(title, startPos, iconType, onMoveSave, openKey)
         local curY = y + hh + 1
         local nowBtnT = tick()
         for _, m in ipairs(self.modules) do
-            if onlyActive and not m.enabled and not m.isButton then
+            local lockedOut = (m.requiresHybrid and not hybOn)
+            if lockedOut or (onlyActive and not m.enabled and not m.isButton) then
                 m.rowY = -9999
                 m:Hide()
             else
                 m.rowY = curY
                 local activeLook = (m.enabled or (m.isButton and m.flashUntil and m.flashUntil > nowBtnT)) and true or false
-                if m.lastActiveLook ~= activeLook then
+                local isHoverRow = (self.ui.hoveredMod == m)
+                local bgCol = activeLook and UI_COLORS.RowOn or (isHoverRow and UI_COLORS.RowHover or UI_COLORS.RowOff)
+                if m.lastBgCol ~= bgCol or m.lastActiveLook ~= activeLook then
+                    m.lastBgCol = bgCol
                     m.lastActiveLook = activeLook
-                    m.bg.Color = activeLook and UI_COLORS.RowOn or UI_COLORS.RowOff
+                    m.bg.Color = bgCol
                     m.label.Color = activeLook and UI_COLORS.TextOn or UI_COLORS.TextOff
                 end
 
@@ -1195,6 +1448,14 @@ function UILib:CreateWindow(title, startPos, iconType, onMoveSave, openKey)
             end
         end
 
+        if lockNoteH > 0 then
+            self.lockNote.Text = string.format("%d hybrid module%s locked", lockedCount, lockedCount == 1 and "" or "s")
+            self.lockNote.Position = Vector2.new(x + math.floor(w * 0.5), curY + 3)
+            self.lockNote.Visible = true
+        else
+            self.lockNote.Visible = false
+        end
+
         self.needsIconSync = iconsPending
         if not iconsPending then
             self.iconSyncFrames = 0
@@ -1239,7 +1500,7 @@ function UILib:isCursorOverUI(px, py)
     local mw = self.mainWin
     if mw then
         local mx, my = math.floor(mw.pos.X), math.floor(mw.pos.Y)
-        local mwH = mw.headerH + (#self.windows * 30) + 74
+        local mwH = mw.totalH or (mw.headerH + (#self.windows * 30) + 102)
         if x >= mx - 2 and x <= mx + mw.width + 2 and y >= my - 2 and y <= my + mwH + 2 then
             return true
         end
@@ -1311,7 +1572,7 @@ function UILib:handleMousePress(mPos, isRightClick)
     local mw = self.mainWin
     local mx, my = math.floor(mw.pos.X), math.floor(mw.pos.Y)
     local mwW = mw.width
-    local mwTotalH = mw.headerH + (#self.windows * 30) + 74
+    local mwTotalH = mw.totalH or (mw.headerH + (#self.windows * 30) + 102)
     if mPos.X >= mx and mPos.X <= mx + mwW and mPos.Y >= my and mPos.Y <= my + mwTotalH then
         if prevBinding then
             self.bindingMod = nil
@@ -1327,6 +1588,31 @@ function UILib:handleMousePress(mPos, isRightClick)
             saveConfig()
             self.saveFlashUntil = tick() + 1.2
             mw.dirty = true
+            return
+        end
+        if mw.hybridRect and mPos.X >= mw.hybridRect.x1 and mPos.X <= mw.hybridRect.x2 and mPos.Y >= mw.hybridRect.y1 and mPos.Y <= mw.hybridRect.y2 then
+            if _G.BW_RefreshHybridEnv then _G.BW_RefreshHybridEnv(true) end
+            if _G.BW_IsHybridEnvBlocked and _G.BW_IsHybridEnvBlocked() and cfg.HybridMode == false then
+                if _G.BW_ResetHybridRuntimeBlock then _G.BW_ResetHybridRuntimeBlock() end
+            end
+            if _G.BW_IsHybridEnvBlocked and _G.BW_IsHybridEnvBlocked() then
+                cfg.HybridMode = false
+                if self.onBindToast then
+                    pcall(self.onBindToast, "HYBRID LOCKED", "Enable Hybrid Mode in Matcha settings")
+                end
+            else
+                cfg.HybridMode = not cfg.HybridMode
+                if self.onBindToast then
+                    pcall(self.onBindToast, "HYBRID MODE", cfg.HybridMode and "Unlocked remote modules" or "Locked remote modules")
+                end
+            end
+            saveConfig(true)
+            self.dirty = true
+            mw.dirty = true
+            for _, wObj in ipairs(self.windows) do
+                wObj.dirty = true
+            end
+            _G.BW_ForceArrayDirty = true
             return
         end
         if mPos.Y <= my + mw.headerH then
@@ -1375,7 +1661,8 @@ function UILib:handleMousePress(mPos, isRightClick)
 
             if not win.collapsed then
                 for _, m in ipairs(win.modules) do
-                    if m.rowY > -100 and mPos.X >= x and mPos.X <= x + w and mPos.Y >= m.rowY and mPos.Y <= m.rowY + win.rowH then
+                    if (not m.requiresHybrid or self:isHybridOn()) then
+                        if m.rowY > -100 and mPos.X >= x and mPos.X <= x + w and mPos.Y >= m.rowY and mPos.Y <= m.rowY + win.rowH then
                         if m.isButton then
                             if prevBinding then
                                 self.bindingMod = nil
@@ -1420,6 +1707,7 @@ function UILib:handleMousePress(mPos, isRightClick)
                                     pcall(m.callback, m.enabled)
                                 end
                                 saveConfig(true)
+                                _G.BW_ForceArrayDirty = true
                                 win.dirty = true
                             end
                         end
@@ -1441,6 +1729,7 @@ function UILib:handleMousePress(mPos, isRightClick)
                             end
                         end
                     end
+                    end
                 end
             end
         end
@@ -1453,6 +1742,7 @@ function UILib:handleMousePress(mPos, isRightClick)
 end
 
 function UILib:Step(dt)
+    if not self.bootDone then return end
     local togglePressed = false
     if iskeypressed then
         if iskeypressed(0xA1) or iskeypressed(161) or iskeypressed(0x2D) or iskeypressed(45) then
@@ -1553,14 +1843,21 @@ function UILib:Step(dt)
                         sampledVk[vk] = info
                     end
                     if info then
-                        m.enabled = not m.enabled
-                        if m.callback then
-                            pcall(m.callback, m.enabled)
-                        end
-                        w.dirty = true
-                        toggledAny = true
-                        if self.onBindToast then
-                            pcall(self.onBindToast, m.name:upper(), (m.enabled and "Enabled [" or "Disabled [") .. UILib.formatVk(vk) .. "]")
+                        if m.requiresHybrid and not self:isHybridOn() then
+                            if self.onBindToast then
+                                pcall(self.onBindToast, "HYBRID LOCKED", m.name .. " requires Hybrid Mode")
+                            end
+                        else
+                            m.enabled = not m.enabled
+                            if m.callback then
+                                pcall(m.callback, m.enabled)
+                            end
+                            w.dirty = true
+                            toggledAny = true
+                            _G.BW_ForceArrayDirty = true
+                            if self.onBindToast then
+                                pcall(self.onBindToast, m.name:upper(), (m.enabled and "Enabled [" or "Disabled [") .. UILib.formatVk(vk) .. "]")
+                            end
                         end
                     end
                 end
@@ -1579,13 +1876,14 @@ function UILib:Step(dt)
 
         local newHover = nil
         if rmx ~= nil and rmy ~= nil and not self.draggingWin and not self.activeSlider then
+            local hybOnH = self:isHybridOn()
             for idx = #self.windows, 1, -1 do
                 local win = self.windows[idx]
                 if win.open and not win.collapsed then
                     local wx = math.floor(win.pos.X)
                     if mx >= wx and mx <= wx + win.width then
                         for _, m in ipairs(win.modules) do
-                            if not m.isButton and m.rowY > -100 and my >= m.rowY and my <= m.rowY + win.rowH then
+                            if not m.isButton and (not m.requiresHybrid or hybOnH) and m.rowY > -100 and my >= m.rowY and my <= m.rowY + win.rowH then
                                 newHover = m
                                 break
                             end
@@ -2977,6 +3275,7 @@ local function isVoidKnightBarMaxed()
 end
 
 local function fireVoidKnightConsume()
+    if _G.BW_IsHybridOn and not _G.BW_IsHybridOn() then return end
     if not cfg.VoidKnightSupport then return end
     if not isVoidKnightEquipped() then return end
     if isVoidKnightBarMaxed() then return end
@@ -3006,12 +3305,14 @@ local function fireVoidKnightConsume()
     if not hasBtn and not (lp:FindFirstChild("PlayerGui") and lp.PlayerGui:FindFirstChild("VoidKnightSidebar")) then
         return
     end
-    pcall(function()
+    local okVk1, errVk1 = pcall(function()
         rem:FireServer(abilityId)
     end)
-    pcall(function()
+    if not okVk1 and _G.BW_ReportHybridError and _G.BW_ReportHybridError(errVk1) then return end
+    local okVk2, errVk2 = pcall(function()
         rem:FireServer({ ability = abilityId })
     end)
+    if not okVk2 and _G.BW_ReportHybridError then _G.BW_ReportHybridError(errVk2) end
 end
 
 local function resolveCombatRemotes()
@@ -3968,6 +4269,7 @@ task.spawn(function()
                 dropDiaData = {}
                 bedData = {}
                 crateData = {}
+                _G.BW_FishPondData = {}
                 playerData = {}
                 cachedNPCs = {}
                 currentTargetChar = nil
@@ -4006,6 +4308,7 @@ task.spawn(function()
                 dropDiaData = {}
                 bedData = {}
                 crateData = {}
+                _G.BW_FishPondData = {}
                 playerData = {}
                 cachedNPCs = {}
                 currentTargetChar = nil
@@ -4152,8 +4455,10 @@ task.spawn(function()
         local wantBees = inMatchEsp and (cfg.BeeESP or cfg.StatsHUD)
         local wantMetals = inMatchEsp and (cfg.MetalESP or cfg.StatsHUD)
         local wantStars = inMatchEsp and (cfg.StarESP or cfg.StatsHUD)
-        local anyWorkspaceScan = wantBeds or wantCrates or wantElders or wantBees or wantMetals or wantStars or wantNPCs
+        local wantFishPonds = inMatchEsp and cfg.FishPondESP
+        local anyWorkspaceScan = wantBeds or wantCrates or wantElders or wantBees or wantMetals or wantStars or wantFishPonds or wantNPCs
         local tempCrates = {}
+        local tempFishPonds = {}
         local wsChildren = anyWorkspaceScan and workspace:GetChildren() or {}
         local seenBeeRoots = {}
         local seenElderRoots = {}
@@ -4285,7 +4590,7 @@ task.spawn(function()
         local sharedBbf = (cfg.BedESP or wantCrates) and getBreakableBlocksFolder() or nil
         local sharedBlkCh = nil
         local sharedBlkCount = 0
-        if sharedBf or sharedBbf then
+        if (sharedBf or sharedBbf) and (lastBedScanCount < 0 or lastCrateScanCount < 0 or (tick() - lastBedScanTick) >= 0.90 or (tick() - lastCrateScanTick) >= 3.5) then
             local combined = {}
             if sharedBf then
                 local okB, listB = pcall(function() return sharedBf:GetChildren() end)
@@ -4500,7 +4805,7 @@ task.spawn(function()
         end
         cachedBusy = busyNow
 
-        if wantElders or wantMetals or wantBees or wantStars or wantNPCs then
+        if wantElders or wantMetals or wantBees or wantStars or wantFishPonds or wantNPCs then
             local wsSlice = os.clock()
             for _, child in ipairs(wsChildren) do
                 local cName = child.Name
@@ -4580,6 +4885,22 @@ task.spawn(function()
                                 label = "",
                                 isVitality = isVitality,
                                 color = isVitality and COLOR_VITAL or COLOR_STAR
+                            })
+                        end
+
+                    elseif wantFishPonds and (cName:sub(1, 8) == "FishPond" or (cClass == "Model" and child:FindFirstChild("normal_water") ~= nil)) then
+                        local fPart = child:FindFirstChild("normal_water") or child.PrimaryPart or child:FindFirstChildWhichIsA("BasePart")
+                        local fPos = fPart and getPartPos(fPart)
+                        if fPart and fPos then
+                            local isTier2 = (nameLower:find("two") ~= nil) or (nameLower:find("tier_two") ~= nil) or (child:FindFirstChild("shark") ~= nil)
+                            local dist = lpPos and math.floor((lpPos - fPos).Magnitude) or 0
+                            table.insert(tempFishPonds, {
+                                part = fPart,
+                                model = child,
+                                lastPos = fPos,
+                                distance = dist,
+                                isTier2 = isTier2,
+                                label = isTier2 and "Shark Pool" or "Fish Pool"
                             })
                         end
 
@@ -4809,6 +5130,7 @@ task.spawn(function()
         dropDiaData = tempDia
         bedData     = tempBeds
         crateData   = tempCrates
+        _G.BW_FishPondData = tempFishPonds
         playerData  = tempPlayers
         cachedNPCs  = tempNPCs
 
@@ -4824,7 +5146,7 @@ task.spawn(function()
             lastBedScanTick = 0
             lastCrateScanTick = 0
         end
-        return anyWorkspaceScan and 0.24 or 0.30
+        return anyWorkspaceScan and 0.35 or 0.45
         end)
         local waitDur = okEspStep and espStepWait or 0.12
         local waited = 0
@@ -4926,7 +5248,7 @@ task.spawn(function()
         pcall(function()
             vkReady = game:IsLoaded() and (game.JobId or "") ~= ""
         end)
-        if vkReady and not _G.BW_Teleporting and cfg.VoidKnightSupport then
+        if vkReady and not _G.BW_Teleporting and cfg.VoidKnightSupport and (not _G.BW_IsHybridOn or _G.BW_IsHybridOn()) then
             pcall(function()
                 if isVoidKnightEquipped() and not isVoidKnightBarMaxed() then
                     fireVoidKnightConsume()
@@ -5942,6 +6264,7 @@ end
 local lastSwingRemoteTime = 0
 
 local function attackTarget(targetChar, skipWallCheck)
+    if _G.BW_IsHybridOn and not _G.BW_IsHybridOn() then return end
     if isAdetundeSafeBusy() then return end
     if isInvalidTargetModel(targetChar) then return end
 
@@ -6031,7 +6354,7 @@ local function attackTarget(targetChar, skipWallCheck)
         local nowHit = tick()
         lastAttackTime = nowHit
 
-        local okFire = pcall(function()
+        local okFire, errFire = pcall(function()
             if isHeph and tinkerSwingRemote then
                 tinkerSwingRemote:FireServer({})
             end
@@ -6059,6 +6382,9 @@ local function attackTarget(targetChar, skipWallCheck)
             })
         end)
         if not okFire then
+            if _G.BW_ReportHybridError then
+                _G.BW_ReportHybridError(errFire)
+            end
             swordHitRemote = nil
             swordSwingRemote = nil
             tinkerSwingRemote = nil
@@ -6106,6 +6432,10 @@ ui = UILib.new()
 ui.onBindToast = function(title, msg)
     pushHudToast(title, msg, THEME.RowOn, 2.2)
 end
+_G.BW_NotifyHybridLock = function(msg)
+    pushHudToast("HYBRID LOCK", msg or "Remote modules locked", Color3.fromRGB(245, 95, 100), 2.8)
+end
+ui:StartSplash()
 
 do
 local blatantWin = ui:CreateWindow("Blatant", Vector2.new(cfg.BlatantX, cfg.BlatantY), "blatant", function(nx, ny)
@@ -6115,6 +6445,7 @@ end, "BlatantOpen")
 
 local kaMod = blatantWin:AddModule({
     name = "kill aura",
+    requiresHybrid = true,
     default = cfg.Enabled, cfgKey = "Enabled",
     callback = function(v) cfg.Enabled = v end
 })
@@ -6244,6 +6575,7 @@ blatantWin:AddModule({
 
 local vkMod = blatantWin:AddModule({
     name = "void knight",
+    requiresHybrid = true,
     default = cfg.VoidKnightSupport, cfgKey = "VoidKnightSupport",
     callback = function(v) cfg.VoidKnightSupport = v end
 })
@@ -6259,6 +6591,7 @@ vkMod:AddSlider({
 
 local bedNukeMod = blatantWin:AddModule({
     name = "bed nuker",
+    requiresHybrid = true,
     default = cfg.BedNuker, cfgKey = "BedNuker",
     callback = function(v) cfg.BedNuker = v end
 })
@@ -6422,6 +6755,12 @@ renderWin:AddModule({
 })
 
 renderWin:AddModule({
+    name = "fish pool esp",
+    default = cfg.FishPondESP, cfgKey = "FishPondESP",
+    callback = function(v) cfg.FishPondESP = v; _G.BW_ForceEspRefresh = true end
+})
+
+renderWin:AddModule({
     name = "target hud",
     default = cfg.TargetHUD, cfgKey = "TargetHUD",
     callback = function(v) cfg.TargetHUD = v end
@@ -6470,6 +6809,18 @@ renderWin:AddModule({
     name = "stats hud",
     default = cfg.StatsHUD, cfgKey = "StatsHUD",
     callback = function(v) cfg.StatsHUD = v end
+})
+
+renderWin:AddModule({
+    name = "vape watermark",
+    default = cfg.VapeWatermark, cfgKey = "VapeWatermark",
+    callback = function(v) cfg.VapeWatermark = v; _G.BW_ForceArrayDirty = true end
+})
+
+renderWin:AddModule({
+    name = "array list",
+    default = cfg.ArrayList, cfgKey = "ArrayList",
+    callback = function(v) cfg.ArrayList = v; _G.BW_ForceArrayDirty = true end
 })
 
 end
@@ -6523,6 +6874,10 @@ tracerBotMod = utilityWin:AddModule({
 })
 
 local function leaveCurrentParty()
+    if _G.BW_IsHybridOn and not _G.BW_IsHybridOn() then
+        if _G.BW_NotifyHybridLock then pcall(_G.BW_NotifyHybridLock, "Leave Party locked (Hybrid OFF)") end
+        return
+    end
     pcall(function()
         if not ReplicatedStorage then
             ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -6634,6 +6989,7 @@ utilityWin:AddModule({
 
 utilityWin:AddModule({
     name = "leave party",
+    requiresHybrid = true,
     isButton = true,
     callback = function()
         leaveCurrentParty()
@@ -6662,7 +7018,7 @@ runKillAuraStep = function(now)
             currentTargetChar = nil
         end
     end
-    if not cfg.Enabled then
+    if not cfg.Enabled or (_G.BW_IsHybridOn and not _G.BW_IsHybridOn()) then
         currentTargetChar = nil
         targetCycleIdx = 1
         return
@@ -6902,12 +7258,16 @@ local function renderEspAndHudFrame()
     end
 
     local nowTick = tick()
+    if _G.BW_RenderVapeHud then
+        pcall(_G.BW_RenderVapeHud, viewport, nowTick)
+    end
     if cfg.StallHUD then
         if (nowTick - tgtHud.smoothedDt) >= 0.18 or tgtHud.lastHudKey == nil then
             tgtHud.smoothedDt = nowTick
             local tgtNow = currentTargetChar
             local hasWeapon = getEquippedWeaponOnly() ~= nil
-            local kaMode = not cfg.Enabled and "0" or (tgtNow and "1" or (hasWeapon and "2" or "3"))
+            local hybOnHud = (not _G.BW_IsHybridOn) or _G.BW_IsHybridOn()
+            local kaMode = (not hybOnHud) and "L" or (not cfg.Enabled and "0" or (tgtNow and "1" or (hasWeapon and "2" or "3")))
             local hudKey = table.concat({
                 kaMode,
                 cfg.Reach and "1" or "0",
@@ -6937,8 +7297,8 @@ local function renderEspAndHudFrame()
                 local cGreen = THEME.RowOn
                 local cYellow = Color3.fromRGB(255, 205, 70)
                 local cRed = Color3.fromRGB(235, 75, 85)
-                local kaTag = (kaMode == "0" and "[Inactive]") or (kaMode == "1" and "[Active]") or (kaMode == "2" and "[Finding]") or "[Wait]"
-                local kaCol = (kaMode == "0" and cRed) or (kaMode == "1" and cGreen) or cYellow
+                local kaTag = (kaMode == "L" and "[Locked]") or (kaMode == "0" and "[Inactive]") or (kaMode == "1" and "[Active]") or (kaMode == "2" and "[Finding]") or "[Wait]"
+                local kaCol = (kaMode == "L" and cRed) or (kaMode == "0" and cRed) or (kaMode == "1" and cGreen) or cYellow
 
                 local entries = {
                     { "KillAura", kaTag, kaCol },
@@ -7224,7 +7584,7 @@ local function renderEspAndHudFrame()
         local list = starData
         for i = 1, #list do
             local entry = list[i]
-            local worldPos = (entry.part and entry.part.Position) or entry.lastPos
+            local worldPos = (entry.part and entry.part.Parent ~= nil and getPartPos(entry.part)) or entry.lastPos
             if worldPos then
                 local screenPos, onScreen = WorldToScreen(worldPos)
                 if onScreen then
@@ -7294,6 +7654,10 @@ local function renderEspAndHudFrame()
         end
     end
     activeDiaCount = drawDia
+
+    if _G.BW_RenderFishPondEsp then
+        pcall(_G.BW_RenderFishPondEsp, cfg.FishPondESP, wantTracers, tracerCandidates)
+    end
 
     local drawBeds = 0
     if cfg.BedESP then
@@ -7581,7 +7945,7 @@ local function renderEspAndHudFrame()
     local showTargetBox = false
     local showTargetHud = false
     local tgt = currentTargetChar
-    if cfg.Enabled and tgt and tgt.Parent ~= nil and not isInvalidTargetModel(tgt) then
+    if cfg.Enabled and (not _G.BW_IsHybridOn or _G.BW_IsHybridOn()) and tgt and tgt.Parent ~= nil and not isInvalidTargetModel(tgt) then
         local tRoot = tgt:FindFirstChild("HumanoidRootPart")
             or tgt.PrimaryPart
             or tgt:FindFirstChild("UpperTorso")
@@ -7758,7 +8122,7 @@ renderNukerVisual = function()
     local nv = _G.BW_NukerVisual
     local showNukeVis = false
     local nowVisT = tick()
-    if cfg.BedNuker and nv and nv.pos and (nowVisT - (nv.ts or 0)) < 1.25 then
+    if cfg.BedNuker and (not _G.BW_IsHybridOn or _G.BW_IsHybridOn()) and nv and nv.pos and (nowVisT - (nv.ts or 0)) < 1.25 then
         local instOk = true
         if nv.inst then
             if nv.inst ~= nukeVisState.prevInst then
@@ -7851,13 +8215,18 @@ renderNukerVisual = function()
     end
 end
 
-onRenderStep = function(dt)
+    local lastEspRenderT = 0
+    onRenderStep = function(dt)
     if not cfg.Running or (ui and ui.destroyed) then return end
-    _G.BW_LastRenderStepTick = tick()
+    local nowR = tick()
+    _G.BW_LastRenderStepTick = nowR
     local stepDt = (dt and dt > 0.0005 and dt < 0.5) and dt or 0.016
     pcall(function() ui:Step(stepDt) end)
     if not _G.BW_Teleporting and cfg.Running and (not ui or not ui.destroyed) then
-        pcall(renderEspAndHudFrame)
+        if (nowR - lastEspRenderT) >= 0.018 then
+            lastEspRenderT = nowR
+            pcall(renderEspAndHudFrame)
+        end
         pcall(renderNukerVisual)
     end
 end
@@ -7895,9 +8264,10 @@ do
                     cachedHasLpCam = (lpNow ~= nil and lpNow.Parent ~= nil and cc ~= nil and cc.Parent ~= nil)
                 end)
                 if cachedJobW ~= lastRenderJob or cachedPidW ~= lastRenderPid then
+                    local hadPrevRenderJob = (lastRenderJob ~= "")
                     lastRenderJob = cachedJobW
                     lastRenderPid = cachedPidW
-                    renderSettleUntil = nowTick + 2.0
+                    renderSettleUntil = nowTick + (hadPrevRenderJob and 2.0 or 0.35)
                     mouse = nil
                     pcall(function()
                         Players = game:GetService("Players") or game:FindFirstChildOfClass("Players")
@@ -7914,7 +8284,7 @@ do
             end
             _G.BW_FrameLoaded = cachedLoadedW
             _G.BW_FrameJob = cachedJobW
-            local isTpNow = (not cachedLoadedW) or (cachedJobW == "") or (not cachedHasLpCam) or (nowTick < renderSettleUntil)
+            local isTpNow = (not _G.BW_BootReady) or (not cachedLoadedW) or (cachedJobW == "") or (not cachedHasLpCam) or (nowTick < renderSettleUntil)
             _G.BW_Teleporting = isTpNow
             if isTpNow and not wasTeleportingW then
                 if resetAllJobGCCaches then
@@ -7927,7 +8297,7 @@ do
             end
             wasTeleportingW = isTpNow
             local nowClk = os.clock()
-            local nukeActiveVis = (not _G.BW_Teleporting) and (not ui or not ui.destroyed) and (cfg.BedNuker and (_G.BW_NukerVisual ~= nil or (nukeLabel and nukeLabel.Visible)))
+            local nukeActiveVis = (not _G.BW_Teleporting) and (not ui or not ui.destroyed) and (cfg.BedNuker and (not _G.BW_IsHybridOn or _G.BW_IsHybridOn()) and (_G.BW_NukerVisual ~= nil or (nukeLabel and nukeLabel.Visible)))
             local fullStepWait = nukeActiveVis and 0.012 or 0.011
             if (nowClk - lastFullRenderClk) >= fullStepWait or not nukeActiveVis then
                 local stepDt = nowClk - lastFullRenderClk
@@ -8023,16 +8393,15 @@ _G.BW_EnsureGCCache = function(forceNow, extraHephVal)
     if currentTargetChar ~= nil or (_G.BW_BedNukerActiveUntil or 0) > tick() then
         return false
     end
-    if ui and ui.visible then
-        return false
-    end
+    local kbStillMissing = cfg.ReduceKB and (_G.BW_KBCacheJob ~= curJob or type(_G.BW_KBCache) ~= "table" or #_G.BW_KBCache == 0)
     if _G.BW_UnifiedGCAttemptedJob == curJob then
-        if (tick() - (_G.BW_KBAttemptTick or 0)) < 90.0 then
+        local retryWait = kbStillMissing and 4.0 or 90.0
+        if (tick() - (_G.BW_KBAttemptTick or 0)) < retryWait then
             return false
         end
     end
     local sinceJob = tick() - (_G.BW_LastJobChangeTick or 0)
-    if sinceJob < (forceNow and 4.5 or 5.5) then
+    if sinceJob < (forceNow and 2.5 or 4.0) then
         return false
     end
     if _G.BW_GCScanInFlight or not getgc then return false end
@@ -8066,9 +8435,9 @@ _G.BW_EnsureGCCache = function(forceNow, extraHephVal)
                     local val = tonumber(e.value) or tonumber(e.val) or 0
                     if k == "kbDirectionStrength" or k == "kbUpwardStrength" then
                         kbList[#kbList + 1] = e
-                        if k == "kbDirectionStrength" and val >= 4200 and not foundDir then
+                        if k == "kbDirectionStrength" and val > 100 and (not foundDir or val > foundDir) then
                             foundDir = val
-                        elseif k == "kbUpwardStrength" and val >= 3500 and not foundUp then
+                        elseif k == "kbUpwardStrength" and val > 100 and (not foundUp or val > foundUp) then
                             foundUp = val
                         end
                     elseif k == "attackRange" then
@@ -8095,18 +8464,24 @@ _G.BW_EnsureGCCache = function(forceNow, extraHephVal)
         if #kbList > 0 then
             if _G.BW_KBOrigJob ~= curJob then
                 _G.BW_KBOrigJob = curJob
-                _G.BW_KBOrigDir = foundDir or 6227
-                _G.BW_KBOrigUp = foundUp or 5300
+                _G.BW_KBOrigDir = (foundDir and foundDir >= 4200) and foundDir or (foundDir or 6227)
+                _G.BW_KBOrigUp = (foundUp and foundUp >= 3500) and foundUp or (foundUp or 5300)
             else
-                if foundDir and not _G.BW_KBOrigDir then _G.BW_KBOrigDir = foundDir end
-                if foundUp and not _G.BW_KBOrigUp then _G.BW_KBOrigUp = foundUp end
+                if foundDir and (not _G.BW_KBOrigDir or foundDir > _G.BW_KBOrigDir) and foundDir >= 4200 then
+                    _G.BW_KBOrigDir = foundDir
+                end
+                if foundUp and (not _G.BW_KBOrigUp or foundUp > _G.BW_KBOrigUp) and foundUp >= 3500 then
+                    _G.BW_KBOrigUp = foundUp
+                end
             end
         end
         _G.BW_HephRangeCache = hephList
         _G.BW_HephRangeJob = curJob
         _G.BW_SwordRegCache = regList
         _G.BW_SwordRayCache = rayList
-        _G.BW_UnifiedGCJob = curJob
+        if not (cfg.ReduceKB and #kbList == 0) then
+            _G.BW_UnifiedGCJob = curJob
+        end
     end)
     _G.BW_GCScanInFlight = false
     return _G.BW_UnifiedGCJob == curJob
@@ -8454,10 +8829,35 @@ task.spawn(function()
     local wasReduced = false
     local lastKBApplyKey = ""
     local lastKBApplyTick = 0
+    local lastKBRetryTick = 0
 
     local function getOrigKB(curJob)
         if curJob ~= "" and _G.BW_KBOrigJob == curJob and _G.BW_KBOrigDir and _G.BW_KBOrigUp then
             return _G.BW_KBOrigDir, _G.BW_KBOrigUp
+        end
+        if kbUtil and kbUtil.Parent ~= nil then
+            local aDir, aUp = nil, nil
+            pcall(function()
+                aDir = tonumber(kbUtil:GetAttribute("BW_OrigDir"))
+                aUp = tonumber(kbUtil:GetAttribute("BW_OrigUp"))
+                if not aDir or aDir < 4200 then
+                    local cDir = tonumber(kbUtil:GetAttribute("ConstantManager_kbDirectionStrength"))
+                    if cDir and cDir >= 4200 then
+                        aDir = cDir
+                        kbUtil:SetAttribute("BW_OrigDir", cDir)
+                    end
+                end
+                if not aUp or aUp < 3500 then
+                    local cUp = tonumber(kbUtil:GetAttribute("ConstantManager_kbUpwardStrength"))
+                    if cUp and cUp >= 3500 then
+                        aUp = cUp
+                        kbUtil:SetAttribute("BW_OrigUp", cUp)
+                    end
+                end
+            end)
+            if aDir and aUp and aDir > 100 and aUp > 100 then
+                return aDir, aUp
+            end
         end
         return FALLBACK_DIR, FALLBACK_UP
     end
@@ -8469,6 +8869,7 @@ task.spawn(function()
         wasReduced = false
         lastKBApplyKey = ""
         lastKBApplyTick = 0
+        lastKBRetryTick = 0
     end
 
     local function ensureKBRefs()
@@ -8597,24 +8998,25 @@ task.spawn(function()
             local haveKBGC = (kbCache and #kbCache > 0 and kbCacheJob == cJobNow)
             local curKey = string.format("%s|%d|%d|%s", cJobNow, math.floor(hPct + 0.5), math.floor(vPct + 0.5), haveKBGC and "1" or "0")
             local nowKB = tick()
-            if curKey ~= lastKBApplyKey then
+            if (not haveKBGC and (nowKB - lastKBRetryTick) >= 2.5) or curKey ~= lastKBApplyKey then
+                if not haveKBGC then
+                    lastKBRetryTick = nowKB
+                end
                 local oDir, oUp = getOrigKB(cJobNow)
                 local hMult = math.clamp(hPct / 100 + ((hPct > 0 and hPct < 100) and (math.random() * 0.015) or 0), 0, 1)
                 local vMult = math.clamp(vPct / 100 + ((vPct > 0 and vPct < 100) and (math.random() * 0.015) or 0), 0, 1)
                 local dirVal = math.floor(oDir * hMult)
                 local upVal = math.floor(oUp * vMult)
                 if setSafeKB(dirVal, upVal) then
-                    lastKBApplyKey = curKey
+                    local hasGCNow = (kbCache and #kbCache > 0 and kbCacheJob == cJobNow)
+                    lastKBApplyKey = string.format("%s|%d|%d|%s", cJobNow, math.floor(hPct + 0.5), math.floor(vPct + 0.5), hasGCNow and "1" or "0")
                     lastKBApplyTick = nowKB
                 end
-            elseif kbUtil and kbUtil.Parent ~= nil and (nowKB - lastKBApplyTick) >= 1.5 then
+            elseif (nowKB - lastKBApplyTick) >= 1.5 then
                 local oDir, oUp = getOrigKB(cJobNow)
                 local dirVal = math.floor(oDir * math.clamp(hPct / 100, 0, 1))
                 local upVal = math.floor(oUp * math.clamp(vPct / 100, 0, 1))
-                pcall(function()
-                    kbUtil:SetAttribute("ConstantManager_kbDirectionStrength", dirVal)
-                    kbUtil:SetAttribute("ConstantManager_kbUpwardStrength", upVal)
-                end)
+                setSafeKB(dirVal, upVal)
                 lastKBApplyTick = nowKB
             end
             task.wait(0.25)
@@ -10016,6 +10418,10 @@ task.spawn(function()
     local lastNukeJobTick = 0
     local lockedHealthPath = nil
     local lockedHealthBed = nil
+    local lockedDistInst = nil
+    local lockedDistBed = nil
+    local lockedDistPos = nil
+    local lockedDistName = nil
     local cachedNukeBed = nil
     local cachedNukeList = nil
     local cachedNukeSeen = {}
@@ -10080,6 +10486,10 @@ task.spawn(function()
             lastNukeTick = 0
             lockedHealthPath = nil
             lockedHealthBed = nil
+            lockedDistInst = nil
+            lockedDistBed = nil
+            lockedDistPos = nil
+            lockedDistName = nil
             cachedNukeBed = nil
             cachedNukeList = nil
             cachedNukeSeen = {}
@@ -10100,16 +10510,17 @@ task.spawn(function()
             _G.BW_BedNukerActiveUntil = 0
         end
         local nowLoopT = tick()
-        local kaBusy = (cfg.Enabled and (currentTargetChar ~= nil or (nowLoopT - lastAttackTime) < 0.45))
+        local hybNukeOk = (not _G.BW_IsHybridOn) or _G.BW_IsHybridOn()
+        local kaBusy = (hybNukeOk and cfg.Enabled and (currentTargetChar ~= nil or (nowLoopT - lastAttackTime) < 0.45))
         local rawM1Down = (ismouse1pressed and ismouse1pressed()) or false
         local isKaSynth = ui and (
             (ui.visualSwingReleaseAt and ui.visualSwingReleaseAt > 0 and nowLoopT < ui.visualSwingReleaseAt + 0.04)
             or (ui.lastAutoClickAt and (nowLoopT - ui.lastAutoClickAt) < 0.095)
         )
         local manualMining = rawM1Down and not isKaSynth
-        if _G.BW_Teleporting or not isLoaded or cJobNow == "" or (tick() - lastNukeJobTick) < 1.5 or not cfg.BedNuker or pidNow == 6872265039 or kaBusy or manualMining then
+        if _G.BW_Teleporting or not isLoaded or cJobNow == "" or (tick() - lastNukeJobTick) < 1.5 or not cfg.BedNuker or not hybNukeOk or pidNow == 6872265039 or kaBusy or manualMining then
             _G.BW_BedNukerActiveUntil = 0
-            if not cfg.BedNuker or not isLoaded or cJobNow == "" or _G.BW_Teleporting or pidNow == 6872265039 then
+            if not cfg.BedNuker or not hybNukeOk or not isLoaded or cJobNow == "" or _G.BW_Teleporting or pidNow == 6872265039 then
                 _G.BW_NukerVisual = nil
                 lastVisualInst = nil
             elseif _G.BW_NukerVisual and (kaBusy or manualMining) then
@@ -10693,7 +11104,8 @@ task.spawn(function()
                                                         w = 1500 + cell.dMe * 3
                                                     else
                                                         local weakCost = (cell.dMe <= math.min(range, 10.5)) and math.min(35, cell.hard * 0.45) or 35
-                                                        w = 10 + cell.dMe * 3 + weakCost
+                                                        local lockBonus = (lockedDistInst and cell.inst == lockedDistInst) and -4.0 or 0
+                                                        w = math.max(1, 10 + cell.dMe * 3 + weakCost + lockBonus)
                                                     end
                                                 elseif (nk == k1 or nk == k2) and cur.k ~= startK and not occ[cur.k] and not validExposedFaces[cur.k] then
                                                     w = 2500
@@ -10738,6 +11150,37 @@ task.spawn(function()
                                         bestBlockPos = nil
                                         bestBlockInst = nil
                                         preferredBedPos = nil
+                                    end
+                                end
+                                -- Dist mode hysteresis: finish breaking current block on 2-layer corners unless player moved > 3.2m to a closer target
+                                local keepLocked = false
+                                if lockedDistInst and lockedDistBed == targetBed and lockedDistPos and not distWaitBedOutOfRange and not nearExposedPos then
+                                    local okLP, lPar = pcall(readBlkParent, lockedDistInst)
+                                    if okLP and lPar ~= nil then
+                                        local okPosL, lPosNow = pcall(readBlkPos, lockedDistInst)
+                                        if okPosL and lPosNow then
+                                            local dLock = (lPosNow - myPos).Magnitude
+                                            local dNew = bestBlockPos and (bestBlockPos - myPos).Magnitude or 1e9
+                                            if dLock <= range and (bestBlockInst == lockedDistInst or (dLock - dNew) < 2.4) then
+                                                keepLocked = true
+                                                bestBlockInst = lockedDistInst
+                                                bestBlockPos = lPosNow
+                                                bestBlockName = lockedDistName or bestBlockName
+                                            end
+                                        end
+                                    end
+                                end
+                                if not keepLocked then
+                                    if bestBlockInst and not distWaitBedOutOfRange and not nearExposedPos then
+                                        lockedDistInst = bestBlockInst
+                                        lockedDistBed = targetBed
+                                        lockedDistPos = bestBlockPos
+                                        lockedDistName = bestBlockName
+                                    else
+                                        lockedDistInst = nil
+                                        lockedDistBed = nil
+                                        lockedDistPos = nil
+                                        lockedDistName = nil
                                     end
                                 end
                             else
@@ -10838,6 +11281,13 @@ task.spawn(function()
                             end
                         end
 
+                        if mode ~= 2 or nearExposedPos or not bestBlockInst then
+                            lockedDistInst = nil
+                            lockedDistBed = nil
+                            lockedDistPos = nil
+                            lockedDistName = nil
+                        end
+
                         if not bestBlockPos and preferredBedPos then
                             local overlapKey = (preferredBedPos == h2Pos) and k2 or k1
                             local overlapCell = occ[overlapKey]
@@ -10918,8 +11368,8 @@ task.spawn(function()
                                         lastDmgAckTick = fireT
                                         local expectedJob = lastNukeJob
                                         task.spawn(function()
-                                            pcall(function()
-                                                if cfg.Running and not _G.BW_Teleporting and remote.Parent ~= nil and (game.JobId or "") == expectedJob then
+                                            local okInv, errInv = pcall(function()
+                                                if cfg.Running and (not _G.BW_IsHybridOn or _G.BW_IsHybridOn()) and not _G.BW_Teleporting and remote.Parent ~= nil and (game.JobId or "") == expectedJob then
                                                     remote:InvokeServer({
                                                         blockRef = { blockPosition = grid },
                                                         hitPosition = hitPos,
@@ -10927,6 +11377,9 @@ task.spawn(function()
                                                     })
                                                 end
                                             end)
+                                            if not okInv and _G.BW_ReportHybridError then
+                                                _G.BW_ReportHybridError(errInv)
+                                            end
                                             if inFlightDmg > 0 then
                                                 inFlightDmg = inFlightDmg - 1
                                                 _G.BW_BedNukerInFlight = inFlightDmg
@@ -11719,6 +12172,8 @@ local function cleanupAll()
         pcall(mouse1release)
     end
     if _G.BWKitTrackerCleanup then pcall(_G.BWKitTrackerCleanup) end
+    if _G.BW_CleanupVapeHud then pcall(_G.BW_CleanupVapeHud) end
+    if _G.BW_CleanupFishPondEsp then pcall(_G.BW_CleanupFishPondEsp) end
     if ui then pcall(function() ui:Destroy() end) end
     for _, d in ipairs(espDrawings) do
         pcall(function() d:Remove() end)
@@ -11728,3 +12183,331 @@ end
 _G.BedWarsPvPCleanup = cleanupAll
 _G.BedWarsKACleanup = cleanupAll
 _G.CombinedESPSystem = cleanupAll
+
+;(function()
+    local MAX_ARRAY_SLOTS = 18
+    local hudDraws = {}
+    local wmBg = Drawing.new("Square")
+    wmBg.Filled = true; wmBg.Thickness = 0; wmBg.Color = Color3.fromRGB(18, 18, 22); wmBg.Transparency = 0.88; wmBg.Visible = false; wmBg.ZIndex = 7
+    hudDraws[#hudDraws + 1] = wmBg
+    local wmBar = Drawing.new("Square")
+    wmBar.Filled = true; wmBar.Thickness = 0; wmBar.Color = Color3.fromRGB(48, 224, 108); wmBar.Transparency = 1; wmBar.Visible = false; wmBar.ZIndex = 8
+    hudDraws[#hudDraws + 1] = wmBar
+    local wmBorder = Drawing.new("Square")
+    wmBorder.Filled = false; wmBorder.Thickness = 1; wmBorder.Color = Color3.fromRGB(50, 50, 58); wmBorder.Transparency = 0.9; wmBorder.Visible = false; wmBorder.ZIndex = 8
+    hudDraws[#hudDraws + 1] = wmBorder
+    local wmTxt = Drawing.new("Text")
+    wmTxt.Size = 13; wmTxt.Font = 2; wmTxt.Color = Color3.fromRGB(238, 240, 245); wmTxt.Outline = true; wmTxt.Center = false; wmTxt.Transparency = 1; wmTxt.Visible = false; wmTxt.ZIndex = 9
+    hudDraws[#hudDraws + 1] = wmTxt
+    local wmTag = Drawing.new("Text")
+    wmTag.Size = 12; wmTag.Font = 2; wmTag.Color = Color3.fromRGB(48, 224, 108); wmTag.Outline = true; wmTag.Center = false; wmTag.Transparency = 1; wmTag.Visible = false; wmTag.ZIndex = 9
+    hudDraws[#hudDraws + 1] = wmTag
+
+    local arrSlots = {}
+    for i = 1, MAX_ARRAY_SLOTS do
+        local bg = Drawing.new("Square")
+        bg.Filled = true; bg.Thickness = 0; bg.Color = Color3.fromRGB(18, 18, 22); bg.Transparency = 0.72; bg.Visible = false; bg.ZIndex = 6
+        local bar = Drawing.new("Square")
+        bar.Filled = true; bar.Thickness = 0; bar.Color = Color3.fromRGB(48, 224, 108); bar.Transparency = 1; bar.Visible = false; bar.ZIndex = 7
+        local txt = Drawing.new("Text")
+        txt.Size = 12; txt.Font = 2; txt.Color = Color3.fromRGB(236, 238, 244); txt.Outline = true; txt.Center = false; txt.Transparency = 1; txt.Visible = false; txt.ZIndex = 8
+        hudDraws[#hudDraws + 1] = bg
+        hudDraws[#hudDraws + 1] = bar
+        hudDraws[#hudDraws + 1] = txt
+        arrSlots[i] = { bg = bg, bar = bar, txt = txt, shown = false }
+    end
+
+    local MODULE_TAGS = {
+        { key = "Enabled", label = "KillAura", hybrid = true },
+        { key = "Reach", label = "Reach", hybrid = false },
+        { key = "HephReachEnabled", label = "HephReach", hybrid = false },
+        { key = "ReduceKB", label = "ReduceKB", hybrid = false },
+        { key = "BedNuker", label = "BedNuker", hybrid = true },
+        { key = "VoidKnightSupport", label = "VoidKnight", hybrid = true },
+        { key = "AutoTool", label = "AutoTool", hybrid = false },
+        { key = "BedAlarm", label = "BedAlarm", hybrid = false },
+        { key = "StaffDetector", label = "StaffDetect", hybrid = false },
+        { key = "PlayerESP", label = "PlayerESP", hybrid = false },
+        { key = "BedESP", label = "BedESP", hybrid = false },
+        { key = "CrateESP", label = "CrateESP", hybrid = false },
+        { key = "FishPondESP", label = "FishPoolESP", hybrid = false },
+        { key = "ElderESP", label = "ElderESP", hybrid = false },
+        { key = "BeeESP", label = "BeeESP", hybrid = false },
+        { key = "MetalESP", label = "MetalESP", hybrid = false },
+        { key = "StarESP", label = "StarESP", hybrid = false },
+        { key = "TargetHUD", label = "TargetHUD", hybrid = false }
+    }
+
+    local lastSig = ""
+    local lastCheckT = 0
+    local function hideWatermark()
+        wmBg.Visible = false
+        wmBar.Visible = false
+        wmBorder.Visible = false
+        wmTxt.Visible = false
+        wmTag.Visible = false
+    end
+    local function hideArray()
+        for i = 1, MAX_ARRAY_SLOTS do
+            local s = arrSlots[i]
+            if s.shown then
+                s.shown = false
+                s.bg.Visible = false
+                s.bar.Visible = false
+                s.txt.Visible = false
+            end
+        end
+    end
+
+    _G.BW_RenderVapeHud = function(viewport, nowTick)
+        if not viewport then return end
+        local hybOn = (not _G.BW_IsHybridOn) or _G.BW_IsHybridOn()
+        local showWm = (cfg.VapeWatermark ~= false)
+        local showArr = (cfg.ArrayList ~= false)
+        if not showWm and not showArr then
+            if lastSig ~= "OFF" then
+                lastSig = "OFF"
+                hideWatermark()
+                hideArray()
+            end
+            return
+        end
+
+        if not _G.BW_ForceArrayDirty and (nowTick - lastCheckT) < 0.20 and lastSig ~= "" and lastSig ~= "OFF" then
+            return
+        end
+        lastCheckT = nowTick
+
+        local parts = {
+            showWm and "W1" or "W0",
+            showArr and "A1" or "A0",
+            hybOn and "H1" or "H0",
+            tostring(math.floor(viewport.X))
+        }
+        for _, m in ipairs(MODULE_TAGS) do
+            parts[#parts + 1] = (cfg[m.key] and (not m.hybrid or hybOn)) and "1" or "0"
+        end
+        local sig = table.concat(parts, "")
+        if not _G.BW_ForceArrayDirty and sig == lastSig then
+            return
+        end
+        _G.BW_ForceArrayDirty = false
+        lastSig = sig
+
+        local vx = math.floor(viewport.X)
+        local arrTopY = 12
+        if showWm then
+            local badge = hybOn and "HYBRID" or "SAFE"
+            local leftStr = "vape v4"
+            wmTxt.Text = leftStr
+            wmTag.Text = badge
+            wmTag.Color = hybOn and Color3.fromRGB(48, 224, 108) or Color3.fromRGB(245, 95, 100)
+            local lw = wmTxt.TextBounds.X
+            if not lw or lw < 12 then lw = 48 end
+            local rw = wmTag.TextBounds.X
+            if not rw or rw < 12 then rw = #badge * 6.5 end
+            local totalW = math.floor(lw + rw + 26)
+            local barH = 24
+            local bx = vx - 12 - totalW
+            local by = 12
+            wmBg.Position = Vector2.new(bx, by)
+            wmBg.Size = Vector2.new(totalW, barH)
+            wmBg.Visible = true
+            wmBorder.Position = Vector2.new(bx, by)
+            wmBorder.Size = Vector2.new(totalW, barH)
+            wmBorder.Visible = true
+            wmBar.Position = Vector2.new(bx, by)
+            wmBar.Size = Vector2.new(totalW, 2)
+            wmBar.Color = hybOn and Color3.fromRGB(48, 224, 108) or Color3.fromRGB(245, 95, 100)
+            wmBar.Visible = true
+            wmTxt.Position = Vector2.new(bx + 8, by + 5)
+            wmTxt.Visible = true
+            wmTag.Position = Vector2.new(bx + 16 + lw, by + 6)
+            wmTag.Visible = true
+            arrTopY = by + barH + 6
+        else
+            hideWatermark()
+        end
+
+        if not showArr then
+            hideArray()
+            return
+        end
+
+        local activeList = {}
+        for _, m in ipairs(MODULE_TAGS) do
+            if cfg[m.key] and (not m.hybrid or hybOn) then
+                local tw = m.cachedW
+                if not tw then
+                    local slotTmp = arrSlots[MAX_ARRAY_SLOTS]
+                    slotTmp.txt.Text = m.label
+                    local tbX = slotTmp.txt.TextBounds.X
+                    if tbX and tbX >= 8 then
+                        tw = tbX
+                        m.cachedW = tbX
+                    else
+                        tw = #m.label * 6.2
+                    end
+                end
+                activeList[#activeList + 1] = { label = m.label, w = math.ceil(tw) }
+            end
+        end
+        table.sort(activeList, function(a, b)
+            if a.w == b.w then return a.label < b.label end
+            return a.w > b.w
+        end)
+
+        local yCur = arrTopY
+        local rowH = 18
+        local count = math.min(#activeList, MAX_ARRAY_SLOTS)
+        for i = 1, count do
+            local item = activeList[i]
+            local s = arrSlots[i]
+            local boxW = item.w + 14
+            local bx = vx - 12 - boxW
+            s.bg.Position = Vector2.new(bx, yCur)
+            s.bg.Size = Vector2.new(boxW, rowH)
+            s.bg.Visible = true
+            s.bar.Position = Vector2.new(bx + boxW - 2, yCur)
+            s.bar.Size = Vector2.new(2, rowH)
+            s.bar.Visible = true
+            s.txt.Text = item.label
+            s.txt.Position = Vector2.new(bx + 6, yCur + 2)
+            s.txt.Visible = true
+            s.shown = true
+            yCur = yCur + rowH
+        end
+        for i = count + 1, MAX_ARRAY_SLOTS do
+            local s = arrSlots[i]
+            if s.shown then
+                s.shown = false
+                s.bg.Visible = false
+                s.bar.Visible = false
+                s.txt.Visible = false
+            end
+        end
+    end
+
+    _G.BW_CleanupVapeHud = function()
+        for _, d in ipairs(hudDraws) do
+            pcall(function() d.Visible = false; d:Remove() end)
+        end
+        hudDraws = {}
+    end
+end)()
+
+;(function()
+    local POND_POOL_SIZE = 16
+    local pondSlots = {}
+    local pondDraws = {}
+    local activePondCount = 0
+    local COLOR_POND_1 = Color3.fromRGB(70, 205, 255)
+    local COLOR_POND_2 = Color3.fromRGB(195, 110, 255)
+
+    for i = 1, POND_POOL_SIZE do
+        local ring = Drawing.new("Circle")
+        ring.Radius = 9
+        ring.NumSides = 18
+        ring.Filled = false
+        ring.Thickness = 1.8
+        ring.Color = COLOR_POND_1
+        ring.Transparency = 0.95
+        ring.Visible = false
+        ring.ZIndex = 4
+
+        local dot = Drawing.new("Circle")
+        dot.Radius = 4
+        dot.NumSides = 14
+        dot.Filled = true
+        dot.Color = COLOR_POND_1
+        dot.Transparency = 0.95
+        dot.Visible = false
+        dot.ZIndex = 4
+
+        local tag = Drawing.new("Text")
+        tag.Size = 12
+        tag.Center = true
+        tag.Outline = true
+        tag.Font = 2
+        tag.Color = COLOR_POND_1
+        tag.Transparency = 1
+        tag.Visible = false
+        tag.ZIndex = 5
+
+        pondDraws[#pondDraws + 1] = ring
+        pondDraws[#pondDraws + 1] = dot
+        pondDraws[#pondDraws + 1] = tag
+        pondSlots[i] = { ring = ring, dot = dot, tag = tag, shown = false, lastTier = nil, lastLbl = "" }
+    end
+
+    _G.BW_RenderFishPondEsp = function(enabled, wantTracers, tracerCandidates)
+        local drawCount = 0
+        if enabled then
+            local list = _G.BW_FishPondData
+            if type(list) == "table" then
+                for i = 1, #list do
+                    local entry = list[i]
+                    local pInst = entry.part
+                    local mInst = entry.model
+                    local worldPos = (pInst and pInst.Parent ~= nil and getPartPos(pInst))
+                        or (mInst and mInst.Parent ~= nil and getPartPos(mInst))
+                        or entry.lastPos
+                    if worldPos then
+                        local screenPos, onScreen = WorldToScreen(worldPos)
+                        if onScreen then
+                            local col = entry.isTier2 and COLOR_POND_2 or COLOR_POND_1
+                            if drawCount < POND_POOL_SIZE then
+                                drawCount = drawCount + 1
+                                local s = pondSlots[drawCount]
+                                s.ring.Position = screenPos
+                                s.dot.Position = screenPos
+                                s.tag.Position = Vector2.new(screenPos.X, screenPos.Y - 19)
+                                local tierKey = entry.isTier2 and 2 or 1
+                                if s.lastTier ~= tierKey then
+                                    s.lastTier = tierKey
+                                    s.ring.Color = col
+                                    s.dot.Color = col
+                                    s.tag.Color = col
+                                end
+                                local lbl = entry.label or "Fish Pool"
+                                if s.lastLbl ~= lbl then
+                                    s.lastLbl = lbl
+                                    s.tag.Text = lbl
+                                end
+                                if not s.shown then
+                                    s.shown = true
+                                    s.ring.Visible = true
+                                    s.dot.Visible = true
+                                    s.tag.Visible = true
+                                end
+                            end
+                            if wantTracers and tracerCandidates then
+                                table.insert(tracerCandidates, { pos = screenPos, dist = entry.distance, color = col })
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        if drawCount < activePondCount then
+            for i = drawCount + 1, activePondCount do
+                local s = pondSlots[i]
+                if s.shown then
+                    s.shown = false
+                    s.ring.Visible = false
+                    s.dot.Visible = false
+                    s.tag.Visible = false
+                end
+            end
+        end
+        activePondCount = drawCount
+    end
+
+    _G.BW_CleanupFishPondEsp = function()
+        for _, d in ipairs(pondDraws) do
+            pcall(function() d.Visible = false; d:Remove() end)
+        end
+        pondDraws = {}
+        _G.BW_FishPondData = {}
+    end
+end)()
