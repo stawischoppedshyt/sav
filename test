@@ -173,9 +173,9 @@ _G.BedWarsKAConfig = {
     BedNukerRange = 15,
     BedNukerMode = 1,
     BedNukerDelay = 0.19,
-    AttackRange = 18,
+    AttackRange = 20,
     HephReachEnabled = false,
-    HephReach = 21,
+    HephReach = 25,
     AttackInterval = 0.28,
     AttackFOV = 360,
     MinAimDot = -1.0,
@@ -340,8 +340,8 @@ loadConfig = function()
             end
         end
     end)
-    cfg.AttackRange = math.clamp(cfg.AttackRange or 18, 10, 24)
-    cfg.HephReach = math.clamp(cfg.HephReach or 21, 17, 21)
+    cfg.AttackRange = math.clamp(cfg.AttackRange or 20, 10, 24)
+    cfg.HephReach = math.clamp(cfg.HephReach or 25, 17, 25)
     cfg.AttackInterval = math.clamp(cfg.AttackInterval or 0.28, 0.094, 0.350)
     cfg.ConsumeSpeed = math.clamp(cfg.ConsumeSpeed or 0.12, 0.05, 0.50)
     cfg.BedNukerDelay = math.clamp(cfg.BedNukerDelay or 0.19, 0.05, 0.50)
@@ -2814,6 +2814,19 @@ end
 local GEAR_PNG_BYTES = {}
 _G.BWEspImgCache = _G.BWEspImgCache or {}
 _G.BWGearImgCache = _G.BWGearImgCache or {}
+_G.BW_HttpInFlight = false
+local function safeHttpGet(url)
+    if not httpget or type(url) ~= "string" then return false, nil end
+    local waitT = tick()
+    while _G.BW_HttpInFlight and cfg.Running and (tick() - waitT) < 6.0 do
+        task.wait(0.05)
+    end
+    if not cfg.Running or _G.BW_HttpInFlight then return false, nil end
+    _G.BW_HttpInFlight = true
+    local ok, res = pcall(httpget, url)
+    _G.BW_HttpInFlight = false
+    return ok, res
+end
 
 task.spawn(function()
     if not httpget then return end
@@ -2969,9 +2982,7 @@ task.spawn(function()
         local spec = ICONS[iconKey]
         if not spec or _G.BW_Teleporting or not waitIfUserClickingUI() then return nil end
         if spec.url then
-            local okDirect, rawDirect = pcall(function()
-                return httpget(spec.url)
-            end)
+            local okDirect, rawDirect = safeHttpGet(spec.url)
             if okDirect and type(rawDirect) == "string" and #rawDirect > 100 and rawDirect:sub(1, 4) == "\137PNG" then
                 _G.BWEspImgCache[iconKey] = rawDirect
                 saveDiskIcon(iconKey, rawDirect)
@@ -2980,14 +2991,12 @@ task.spawn(function()
             end
         end
         if spec.id and waitIfUserClickingUI() then
-            local okThumb, res = pcall(function()
-                return httpget("https://thumbnails.roblox.com/v1/assets?assetIds=" .. tostring(spec.id) .. "&size=150x150&format=Png&isCircular=false")
-            end)
+            local okThumb, res = safeHttpGet("https://thumbnails.roblox.com/v1/assets?assetIds=" .. tostring(spec.id) .. "&size=150x150&format=Png&isCircular=false")
             if okThumb and type(res) == "string" then
                 local imgUrl = res:match('"imageUrl"%s*:%s*"(https:[^"]+)"')
                 if imgUrl and waitIfUserClickingUI() then
                     imgUrl = imgUrl:gsub("\\/", "/")
-                    local okImg, imgBytes = pcall(function() return httpget(imgUrl) end)
+                    local okImg, imgBytes = safeHttpGet(imgUrl)
                     if okImg and type(imgBytes) == "string" and #imgBytes > 100 then
                         _G.BWEspImgCache[iconKey] = imgBytes
                         saveDiskIcon(iconKey, imgBytes)
@@ -3013,6 +3022,9 @@ task.spawn(function()
                     pool[i].hasPng = true
                 end
             end)
+            if (i % 8) == 0 then
+                task.wait(0.001)
+            end
         end
         task.wait(0.001)
     end
@@ -3030,7 +3042,7 @@ task.spawn(function()
     end
 
     if not cfg.Running then return end
-    task.wait(2.5)
+    task.wait(4.0)
     if not cfg.Running then return end
     local function waitTeleportClear()
         while cfg.Running and _G.BW_Teleporting do
@@ -3070,7 +3082,7 @@ task.spawn(function()
                 saveDiskIcon(gKey, cachedG)
             end
         elseif not _G.BW_Teleporting and waitIfUserClickingUI() then
-            local okG, gBytes = pcall(function() return httpget(gUrl) end)
+            local okG, gBytes = safeHttpGet(gUrl)
             if okG and type(gBytes) == "string" and #gBytes > 100 and gBytes:sub(1, 4) == "\137PNG" then
                 _G.BWGearImgCache[gKey] = gBytes
                 GEAR_PNG_BYTES[gKey] = gBytes
@@ -3148,7 +3160,7 @@ function HephUtil.getHitboxBonus(char)
 end
 
 function HephUtil.getEffectiveRange(char)
-    local base = math.clamp(cfg.HephReach or 21, 17, 21)
+    local base = math.clamp(cfg.HephReach or 25, 17, 25)
     return base + HephUtil.getHitboxBonus(char)
 end
 
@@ -4632,6 +4644,7 @@ task.spawn(function()
             local lpTeamVal = lp and (lp:GetAttribute("Team") or lp:GetAttribute("TeamId") or (lp.Team and lp.Team.Name))
 
             for _, child in ipairs(wsChildren) do
+                pcall(function()
                 local cName = child.Name
                 if not STATIC_SKIP_NAMES[cName] then
                     local cClass = child.ClassName
@@ -4668,6 +4681,7 @@ task.spawn(function()
                         end
                     end
                 end
+                end)
             end
 
             if wantBeds and #rawEnemyBeds > 0 then
@@ -4827,6 +4841,7 @@ task.spawn(function()
         if wantElders or wantMetals or wantBees or wantStars or wantFishPonds or wantNPCs then
             local wsSlice = os.clock()
             for _, child in ipairs(wsChildren) do
+                pcall(function()
                 local cName = child.Name
                 local addr = child.Address
                 if cName ~= "bed" and not STATIC_SKIP_NAMES[cName] and not (addr and playerAddrs[addr]) and not playerNames[cName] then
@@ -4927,6 +4942,7 @@ task.spawn(function()
                         checkModelForNPC(child, playerNames, playerAddrs, tempNPCs)
                     end
                 end
+                end)
                 if (os.clock() - wsSlice) >= 0.004 then
                     task.wait(0.001)
                     wsSlice = os.clock()
@@ -4935,12 +4951,14 @@ task.spawn(function()
         end
 
         if wantBees then
+            pcall(function()
             local beesFolder = workspace:FindFirstChild("Bees")
             if beesFolder then
                 for _, b in ipairs(beesFolder:GetChildren()) do
                     tryAddBee(b)
                 end
             end
+            end)
             if CollectionService then
                 pcall(function()
                     for _, tagName in ipairs({"bee", "Bee"}) do
@@ -4952,14 +4970,17 @@ task.spawn(function()
             end
         end
 
+        pcall(function()
         local npcFolder = cfg.TargetNPCs and workspace:FindFirstChild("NpcContainer") or nil
         if npcFolder then
             for _, npc in ipairs(npcFolder:GetChildren()) do
                 checkModelForNPC(npc, playerNames, playerAddrs, tempNPCs)
             end
         end
+        end)
 
         if cfg.DropESP and inMatchEsp then
+            pcall(function()
             local dropsFolder = workspace:FindFirstChild("ItemDrops")
             if dropsFolder then
                 if dropCacheCount > 1500 then
@@ -5064,6 +5085,7 @@ task.spawn(function()
                 tempEme = emeList
                 tempDia = diaList
             end
+            end)
         end
 
         if wantCrates then
@@ -5529,7 +5551,7 @@ local isWallBlocked = (function()
         task.spawn(function()
             local list = {}
             local aborted = false
-            local baseLim = math.max(cfg.AttackRange or 18, (cfg.HephReachEnabled and ((cfg.HephReach or 21) + 5)) or 18)
+            local baseLim = math.max(cfg.AttackRange or 20, (cfg.HephReachEnabled and ((cfg.HephReach or 25) + 5)) or 20)
             local radiusLimit = baseLim + 14
             local scanBox = radiusLimit + 72
             local cx, cy, cz = centerPos.X, centerPos.Y, centerPos.Z
@@ -5678,7 +5700,7 @@ local isWallBlocked = (function()
 
         task.spawn(function()
             local aborted = false
-            local baseLim = math.max(cfg.AttackRange or 18, (cfg.HephReachEnabled and ((cfg.HephReach or 21) + 5)) or 18)
+            local baseLim = math.max(cfg.AttackRange or 20, (cfg.HephReachEnabled and ((cfg.HephReach or 25) + 5)) or 20)
             local radiusLimit = baseLim + 10
             local scanBox = radiusLimit + 60
             local cx, cy, cz = centerPos.X, centerPos.Y, centerPos.Z
@@ -6125,7 +6147,7 @@ getAllValidTargets = function()
     end
 
     local isHeph = cfg.HephReachEnabled and HephUtil.isActiveAndEquipped(char, weapon)
-    local activeRange = isHeph and HephUtil.getEffectiveRange(char) or math.min(cfg.AttackRange or 18, 22)
+    local activeRange = isHeph and HephUtil.getEffectiveRange(char) or math.min(cfg.AttackRange or 20, 22)
     local targets = {}
     local lpName = (lpNow and lpNow.Name) or char.Name or ""
     local lpAddr = lpNow and lpNow.Address or nil
@@ -6368,7 +6390,7 @@ local function attackTarget(targetChar, skipWallCheck)
     end
 
     local isHeph = cfg.HephReachEnabled and HephUtil.isActiveAndEquipped(char, weapon)
-    local activeRange = isHeph and HephUtil.getEffectiveRange(char) or math.min(cfg.AttackRange or 18, 22)
+    local activeRange = isHeph and HephUtil.getEffectiveRange(char) or math.min(cfg.AttackRange or 20, 22)
     if swordHitRemote then
         local dist = (targetPos - selfPos).Magnitude
         if dist ~= dist or dist > activeRange then return end
@@ -6508,8 +6530,8 @@ local hephReachMod = blatantWin:AddModule({
 hephReachMod:AddSlider({
     name = "heph reach",
     min = 17,
-    max = 21,
-    default = cfg.HephReach or 21, cfgKey = "HephReach",
+    max = 25,
+    default = cfg.HephReach or 25, cfgKey = "HephReach",
     decimals = 0,
     suffix = "m",
     callback = function(v) cfg.HephReach = v end
@@ -6543,7 +6565,7 @@ kaMod:AddSlider({
     name = "attack range",
     min = 10,
     max = 24,
-    default = cfg.AttackRange or 18, cfgKey = "AttackRange",
+    default = cfg.AttackRange or 20, cfgKey = "AttackRange",
     decimals = 0,
     suffix = "m",
     callback = function(v) cfg.AttackRange = v end
@@ -8447,7 +8469,7 @@ _G.BW_EnsureGCCache = function(forceNow, extraHephVal)
         end
     end
     local sinceJob = tick() - (_G.BW_LastJobChangeTick or 0)
-    if sinceJob < (forceNow and 2.5 or 4.0) then
+    if sinceJob < 5.0 then
         return false
     end
     if _G.BW_GCScanInFlight or not getgc then return false end
@@ -8494,11 +8516,11 @@ _G.BW_EnsureGCCache = function(forceNow, extraHephVal)
                             hephList[#hephList + 1] = e
                         end
                     elseif k == "REGION_SWORD_CHARACTER_DISTANCE" then
-                        if math.abs(val - 12.6) < 0.05 or math.abs(val - 18) < 0.05 then
+                        if math.abs(val - 12.6) < 0.05 or math.abs(val - 18) < 0.05 or math.abs(val - 20) < 0.05 then
                             regList[#regList + 1] = e
                         end
                     elseif k == "RAYCAST_SWORD_CHARACTER_DISTANCE" then
-                        if math.abs(val - 14.4) < 0.05 or math.abs(val - 18) < 0.05 then
+                        if math.abs(val - 14.4) < 0.05 or math.abs(val - 18) < 0.05 or math.abs(val - 20) < 0.05 then
                             rayList[#rayList + 1] = e
                         end
                     end
@@ -8745,10 +8767,10 @@ task.spawn(function()
                     if pid ~= 6872265039 and _G.BW_SwordReachJob ~= curJob then
                         if _G.BW_EnsureGCCache and _G.BW_EnsureGCCache(false, appliedHephReach) and applygc and _G.BW_UnifiedGCJob == curJob then
                             if _G.BW_SwordRegCache and #_G.BW_SwordRegCache > 0 then
-                                pcall(function() applygc(_G.BW_SwordRegCache, "REGION_SWORD_CHARACTER_DISTANCE", 18) end)
+                                pcall(function() applygc(_G.BW_SwordRegCache, "REGION_SWORD_CHARACTER_DISTANCE", 20) end)
                             end
                             if _G.BW_SwordRayCache and #_G.BW_SwordRayCache > 0 then
-                                pcall(function() applygc(_G.BW_SwordRayCache, "RAYCAST_SWORD_CHARACTER_DISTANCE", 18) end)
+                                pcall(function() applygc(_G.BW_SwordRayCache, "RAYCAST_SWORD_CHARACTER_DISTANCE", 20) end)
                             end
                             _G.BW_SwordReachJob = curJob
                         end
@@ -8779,7 +8801,7 @@ task.spawn(function()
                     local myTeam = nil
                     pcall(function() myTeam = lPlr:GetAttribute("Team") end)
                     local isHeph = isHephActive
-                    local bestRoot, bestAnchor, bestDist = nil, nil, (isHeph and HephUtil.getEffectiveRange(char) or 17.5)
+                    local bestRoot, bestAnchor, bestDist = nil, nil, (isHeph and HephUtil.getEffectiveRange(char) or 20.0)
 
                     local pList = getSafePlayersList()
                     if #pList == 0 then
@@ -9085,11 +9107,16 @@ task.spawn(function()
                     lastKBApplyKey = string.format("%s|%d|%d|%s", cJobNow, math.floor(hPct + 0.5), math.floor(vPct + 0.5), hasGCNow and "1" or "0")
                     lastKBApplyTick = nowKB
                 end
-            elseif (nowKB - lastKBApplyTick) >= 1.5 then
+            elseif (nowKB - lastKBApplyTick) >= 2.0 then
                 local oDir, oUp = getOrigKB(cJobNow)
                 local dirVal = math.floor(oDir * math.clamp(hPct / 100, 0, 1))
                 local upVal = math.floor(oUp * math.clamp(vPct / 100, 0, 1))
-                setSafeKB(dirVal, upVal)
+                if kbUtil and kbUtil.Parent ~= nil then
+                    pcall(function()
+                        kbUtil:SetAttribute("ConstantManager_kbDirectionStrength", dirVal)
+                        kbUtil:SetAttribute("ConstantManager_kbUpwardStrength", upVal)
+                    end)
+                end
                 lastKBApplyTick = nowKB
             end
             task.wait(0.25)
@@ -9833,7 +9860,7 @@ task.spawn(function()
         if zoneScanState then
             local st = zoneScanState
             local isFirstInit = (not zoneCenter)
-            local budget = isFirstInit and 60000 or 450
+            local budget = isFirstInit and 4000 or 450
             local zSlice = os.clock()
             while st.cIdx <= #containers and budget > 0 and (isFirstInit or (os.clock() - zSlice) < 0.0025) do
                 local cont = containers[st.cIdx]
@@ -9892,6 +9919,8 @@ task.spawn(function()
             end
         end
 
+        if (nowT - (zoneBuiltTick or 0)) >= 0.25 and (nowT - (_G.BW_LastZoneTailTick or 0)) >= 0.25 then
+        _G.BW_LastZoneTailTick = nowT
         for i = 1, #containers do
             local cont = containers[i]
             local okCh, chList = pcall(function() return cont:GetChildren() end)
@@ -9930,6 +9959,7 @@ task.spawn(function()
                 zoneLastContCounts[cont] = cnt
                 zoneLastContTails[cont] = curTail
             end
+        end
         end
 
         local zPartSlice = os.clock()
@@ -10445,7 +10475,7 @@ task.spawn(function()
                 pcall(function() rp = getPartPos(rootNow) end)
                 if rp then
                     local nowZ = tick()
-                    if (nowZ - nearBreakTick) >= 0.03 then
+                    if (nowZ - nearBreakTick) >= 0.10 then
                         refreshNearBreakables(rp, getBlocksFolder(), nowZ)
                     end
                 end
@@ -11556,7 +11586,7 @@ task.spawn(function()
                 inflightUsers[uid] = nil
                 return
             end
-            local ok, body = pcall(httpget, "https://groups.roblox.com/v2/users/" .. tostring(uid) .. "/groups/roles")
+            local ok, body = safeHttpGet("https://groups.roblox.com/v2/users/" .. tostring(uid) .. "/groups/roles")
             staffHttpBusy = false
             if not cfg.Running then
                 inflightUsers[uid] = nil
@@ -11981,9 +12011,7 @@ task.spawn(function()
         displayLoading[uid] = true
         task.spawn(function()
             if not cfg.Running then kitHttpBusy = false; return end
-            local ok, raw = pcall(function()
-                return httpget("https://users.roblox.com/v1/users/" .. tostring(uid))
-            end)
+            local ok, raw = safeHttpGet("https://users.roblox.com/v1/users/" .. tostring(uid))
             kitHttpBusy = false
             if not cfg.Running then return end
             if ok and type(raw) == "string" then
@@ -12007,15 +12035,13 @@ task.spawn(function()
         iconLoading[kitKey] = true
         task.spawn(function()
             if not cfg.Running then kitHttpBusy = false; return end
-            local ok, thumbJson = pcall(function()
-                return httpget("https://thumbnails.roblox.com/v1/assets?assetIds=" .. tostring(assetId) .. "&size=150x150&format=Png&isCircular=false")
-            end)
+            local ok, thumbJson = safeHttpGet("https://thumbnails.roblox.com/v1/assets?assetIds=" .. tostring(assetId) .. "&size=150x150&format=Png&isCircular=false")
             if not cfg.Running then kitHttpBusy = false; return end
             if ok and type(thumbJson) == "string" then
                 local url = thumbJson:match('"imageUrl"%s*:%s*"(https:[^"]+)"')
                 if url then
                     url = url:gsub("\\/", "/")
-                    local okImg, bytes = pcall(httpget, url)
+                    local okImg, bytes = safeHttpGet(url)
                     if okImg and bytes and #bytes > 100 then
                         _G.BWIconCache[kitKey] = bytes
                     end
