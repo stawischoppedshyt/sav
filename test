@@ -5718,7 +5718,7 @@ local isWallBlocked = (function()
                     break
                 end
                 local nowT = tick()
-                if (nowT - lastFullWsTick) >= 0.45 or #cachedWsCols == 0 then
+                if (nowT - lastFullWsTick) >= 0.2 or #cachedWsCols == 0 then
                     lastFullWsTick = nowT
                     local wsList = {}
                     local okWs, wsChildren = pcall(function() return workspace:GetChildren() end)
@@ -5755,7 +5755,7 @@ local isWallBlocked = (function()
 
                 if gridIndexed and (nowT - lastTailCheckTick) >= 0.25 then
                     lastTailCheckTick = nowT
-                    local allowLarge = (nowT - lastLargeTailTick) >= 2.5
+                    local allowLarge = (nowT - lastLargeTailTick) >= 1.0
                     local didPrune = false
                     if allowLarge then
                         lastLargeTailTick = nowT
@@ -5858,7 +5858,7 @@ local isWallBlocked = (function()
                             end
                         end
                     end
-                    if not aborted and not didPrune and (nowT - lastPruneTick) >= 0.15 then
+                    if not aborted and not didPrune and (nowT - lastPruneTick) >= 0.06 then
                         lastPruneTick = nowT
                         pcall(pruneDeadCols, cachedMapCols)
                         pcall(pruneDeadCols, cachedTailCols)
@@ -5922,10 +5922,10 @@ local isWallBlocked = (function()
             cacheDirty = true
         end
         local now = tick()
-        if not lastMapCenter or (now - lastMapTick) >= (gridIndexed and 0.65 or 0.45) or (centerPos - lastMapCenter).Magnitude >= 4.0 then
+        if not lastMapCenter or (now - lastMapTick) >= (gridIndexed and 0.25 or 0.2) or (centerPos - lastMapCenter).Magnitude >= 2.0 then
             updateMapCollidersAsync(centerPos)
         end
-        if not lastWsCenter or (now - lastWsTick) >= 0.08 or (centerPos - lastWsCenter).Magnitude >= 2.5 then
+        if not lastWsCenter or (now - lastWsTick) >= 0.04 or (centerPos - lastWsCenter).Magnitude >= 1.5 then
             updateWsCollidersAsync(centerPos)
         end
         if cacheDirty then
@@ -6003,7 +6003,7 @@ local isWallBlocked = (function()
         if tmax >= tmin and tmax > 0.005 and tmin < 0.995 then
             if col.part then
                 local nowA = os.clock()
-                if not col.aliveCheckT or (nowA - col.aliveCheckT) >= 0.08 then
+                if not col.aliveCheckT or (nowA - col.aliveCheckT) >= 0.03 then
                     col.aliveCheckT = nowA
                     local okP, alive = pcall(isPartAlive, col.part, col)
                     if not okP or not alive then
@@ -6082,10 +6082,7 @@ local isWallBlocked = (function()
             if flat.Magnitude > 0.1 then
                 local rightVec = Vector3.new(-flat.Z, 0, flat.X).Unit
                 local off = rightVec * 0.24
-                if isSegmentClearOfBlocks(myEyePos, eHeadPos + off, nearCols) then return false end
-                if isSegmentClearOfBlocks(myEyePos, eHeadPos - off, nearCols) then return false end
-                if isSegmentClearOfBlocks(myEyePos, eUpperPos + off, nearCols) then return false end
-                if isSegmentClearOfBlocks(myEyePos, eUpperPos - off, nearCols) then return false end
+                -- side-offset rays removed: they only gave extra chances to slip past corners
             end
         end
 
@@ -7129,7 +7126,7 @@ runKillAuraStep = function(now)
             if cHum and cHum.Health > 0 then
                 currentTargetChar = cand
                 pcall(function()
-                    attackTarget(cand, true)
+                    attackTarget(cand, false)
                 end)
                 attacked = true
                 break
@@ -8478,13 +8475,15 @@ _G.BW_EnsureGCCache = function(forceNow, extraHephVal)
     _G.BW_KBAttemptTick = tick()
     _G.BW_GCScanInFlight = true
     pcall(function()
-        local raw = getgc({
-            "kbDirectionStrength",
-            "kbUpwardStrength",
-            "attackRange",
-            "REGION_SWORD_CHARACTER_DISTANCE",
-            "RAYCAST_SWORD_CHARACTER_DISTANCE"
-        })
+        -- getgc blocks the whole VM (~2s per key). only scan for keys the enabled features need.
+        local gcKeys = {}
+        if cfg.ReduceKB then gcKeys[#gcKeys + 1] = "kbDirectionStrength"; gcKeys[#gcKeys + 1] = "kbUpwardStrength" end
+        if cfg.HephReachEnabled or extraHephVal then gcKeys[#gcKeys + 1] = "attackRange" end
+        if cfg.Reach then
+            gcKeys[#gcKeys + 1] = "REGION_SWORD_CHARACTER_DISTANCE"
+            gcKeys[#gcKeys + 1] = "RAYCAST_SWORD_CHARACTER_DISTANCE"
+        end
+        local raw = #gcKeys > 0 and getgc(gcKeys) or {}
         local stillLoaded = false
         local stillJob = ""
         pcall(function()
